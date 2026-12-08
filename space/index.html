@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mobi Live Forecast — Vancouver Bike-Share Rebalancing</title>
+  <title>Mobi Bike Share Live Forecast — Vancouver Rebalancing</title>
   <meta name="description" content="Live 60-minute Mobi bike-share rebalancing forecast for Vancouver, integrating GBFS, Open-Meteo weather, City of Vancouver GIS, and historical trip archives." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -203,20 +203,21 @@
     .nav-tools {
       display: flex;
       align-items: center;
-      gap: 14px;
+      gap: 8px;
       padding-left: 16px;
       border-left: 1px solid var(--rule);
-      font-family: "JetBrains Mono", monospace;
-      font-size: 12px;
     }
     .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      padding: 0;
       background: none;
       border: 1px solid var(--rule);
       border-radius: 4px;
       color: var(--ink-2);
-      padding: 4px 8px;
-      font-family: "JetBrains Mono", monospace;
-      font-size: 11px;
       cursor: pointer;
       transition: border-color 200ms ease, color 200ms ease, background-color 200ms ease;
     }
@@ -224,6 +225,25 @@
       border-color: var(--ink);
       color: var(--ink);
       background: var(--paper-2);
+    }
+    .icon-btn svg {
+      width: 15px;
+      height: 15px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .icon-btn.spinning svg {
+      animation: spin 650ms cubic-bezier(.22,.61,.36,1);
+    }
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .icon-btn.spinning svg { animation: none; }
     }
 
     /* Main Layout */
@@ -403,6 +423,7 @@
 
     .tag {
       display: inline-block;
+      white-space: nowrap;
       font-family: "JetBrains Mono", monospace;
       font-size: 11px;
       font-weight: 500;
@@ -534,7 +555,7 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <span class="brand-title">Mobi Live Forecast</span>
+        <span class="brand-title">Mobi Bike Share Live Forecast</span>
         <span class="live-indicator"><span class="live-dot"></span><span id="live-status">LOADING…</span></span>
       </div>
       <div class="nav-right">
@@ -544,10 +565,15 @@
           <button class="nav-tab" data-tab="arch">Sources &amp; Pipeline</button>
         </nav>
         <div class="nav-tools">
-          <button class="ulink" id="refresh-btn" title="Fetch latest live snapshot">Refresh</button>
-          <a class="ulink" href="https://mobi-transit-explorer.adnanreza.com/" target="_blank" rel="noopener">Explorer ↗</a>
-          <a class="ulink" href="https://github.com/adnanreza/mobi-live-forecast" target="_blank" rel="noopener">GitHub ↗</a>
-          <button class="icon-btn" id="theme-btn" aria-label="Toggle color theme">DARK</button>
+          <button class="icon-btn" id="refresh-btn" aria-label="Refresh live data" title="Refresh live data">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+              <path d="M3 3v5h5" />
+              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+              <path d="M16 16h5v5" />
+            </svg>
+          </button>
+          <button class="icon-btn" id="theme-btn" aria-label="Toggle dark mode" title="Toggle light / dark theme"></button>
         </div>
       </div>
     </div>
@@ -872,9 +898,9 @@
     </div>
 
     <footer class="footer">
-      <div>
-        Companion to <a class="ulink" href="https://mobi-transit-explorer.adnanreza.com/" target="_blank" rel="noopener">Mobi Transit Explorer</a>
-        · <a class="ulink" href="https://github.com/adnanreza/mobi-live-forecast" target="_blank" rel="noopener">Source &amp; Gradio app</a>
+      <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;">
+        <a class="ulink" href="https://mobi-transit-explorer.adnanreza.com/" target="_blank" rel="noopener">Mobi Transit Explorer ↗</a>
+        <a class="ulink" href="https://github.com/adnanreza/mobi-live-forecast" target="_blank" rel="noopener">GitHub ↗</a>
       </div>
       <div class="mono" style="font-size:11.5px;">
         Data: Mobi GBFS (ODbL) · Open-Meteo · City of Vancouver (OGL-V)
@@ -1410,9 +1436,15 @@
       }
     }
 
-    // Theme toggle
+    // Theme toggle (Lucide Moon / Sun SVG icons matching mobi-transit-explorer)
+    const MOON_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`;
+    const SUN_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`;
     function syncThemeBtn() {
-      document.getElementById("theme-btn").textContent = isDark() ? "LIGHT" : "DARK";
+      const dark = isDark();
+      const btn = document.getElementById("theme-btn");
+      btn.innerHTML = dark ? SUN_SVG : MOON_SVG;
+      btn.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+      btn.setAttribute("title", dark ? "Switch to light mode" : "Switch to dark mode");
     }
     syncThemeBtn();
     document.getElementById("theme-btn").addEventListener("click", () => {
@@ -1447,7 +1479,14 @@
     ["a-scope", "a-window"].forEach(id =>
       document.getElementById(id).addEventListener("change", renderAccuracy)
     );
-    document.getElementById("refresh-btn").addEventListener("click", loadData);
+    document.getElementById("refresh-btn").addEventListener("click", async () => {
+      const btn = document.getElementById("refresh-btn");
+      btn.classList.remove("spinning");
+      void btn.offsetWidth;
+      btn.classList.add("spinning");
+      await loadData();
+      setTimeout(() => btn.classList.remove("spinning"), 700);
+    });
 
     loadData();
     setInterval(loadData, 60000);

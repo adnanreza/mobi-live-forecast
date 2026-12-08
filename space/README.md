@@ -1,5 +1,5 @@
 ---
-title: Mobi Vancouver Live Forecast
+title: Mobi Bike Share Live Forecast
 emoji: 🚲
 colorFrom: blue
 colorTo: green

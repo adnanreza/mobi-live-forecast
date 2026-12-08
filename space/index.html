@@ -718,10 +718,11 @@
                 <th>Action</th>
                 <th>Station</th>
                 <th>Neighborhood</th>
-                <th>SkyTrain Hub</th>
-                <th>Now (Bikes / Cap)</th>
-                <th>Forecast (+60m)</th>
-                <th>Expected Δ</th>
+                <th><span class="tip" tabindex="0" data-tip="Whether this Mobi docking station sits within 350 m of a Vancouver SkyTrain stop (is_hub feature in Ridge).">SkyTrain Hub</span></th>
+                <th><span class="tip" tabindex="0" data-tip="Current bikes / total docks and dock fill percentage (fill_ratio feature in Ridge).">Now (Fill %)</span></th>
+                <th><span class="tip" tabindex="0" data-tip="Average 60-minute net bike change (arrivals minus departures) for this station, day type, and hour from 4 months of Mobi trip archives (prior_net feature).">Hist. Flow</span></th>
+                <th><span class="tip" tabindex="0" data-tip="Predicted bikes available 60 minutes from now from the active forecast engine.">Forecast (+60m)</span></th>
+                <th><span class="tip" tabindex="0" data-tip="Forecasted net change over the next 60 minutes (Forecast minus Now).">Expected Δ</span></th>
               </tr>
             </thead>
             <tbody id="dispatch-tbody"></tbody>
@@ -1233,13 +1234,19 @@
             type: "scattermap", mode: "markers", name: `${st} (${sub.length})`,
             lat: sub.map(x => x.lat), lon: sub.map(x => x.lon),
             marker: { size: sz, color: col, opacity: op },
-            customdata: sub.map(x => [x.name, x.area, x.skytrain || "—", x.skytrain_m ?? 0, x.bikes, x.ebikes, x.cap, x.pred.toFixed(1), x.action]),
+            customdata: sub.map(x => [
+              x.name, x.area, x.skytrain || "—", x.skytrain_m ?? 0,
+              x.bikes, x.ebikes, x.cap, Math.round((x.bikes / x.cap) * 100),
+              x.prior_net != null ? `${x.prior_net >= 0 ? "+" : ""}${x.prior_net.toFixed(2)}` : "0.00",
+              x.pred.toFixed(1), x.action
+            ]),
             hovertemplate:
               "<b>%{customdata[0]}</b><br>" +
               "%{customdata[1]} · SkyTrain: %{customdata[2]} (%{customdata[3]}m)<br>" +
-              "Now: %{customdata[4]} bikes (%{customdata[5]} e-bikes) / %{customdata[6]}<br>" +
-              "Forecast (+60m): <b>%{customdata[7]} bikes</b><br>" +
-              "Action: <b>%{customdata[8]}</b><extra></extra>"
+              "Now: %{customdata[4]} / %{customdata[6]} bikes (%{customdata[7]}% full · %{customdata[5]} e-bikes)<br>" +
+              "Historical flow (prior_net): %{customdata[8]} bikes/hr<br>" +
+              "Forecast (+60m): <b>%{customdata[9]} bikes</b><br>" +
+              "Action: <b>%{customdata[10]}</b><extra></extra>"
           });
         }
         const cLat = filtered.reduce((a, x) => a + x.lat, 0) / filtered.length;
@@ -1280,17 +1287,22 @@
       document.getElementById("dispatch-count").textContent = `SHOWING ${tbl.length} STATIONS`;
       const tagClass = st => st === "Empty Risk" ? "tag-empty" : st === "Full Risk" ? "tag-full" : st === "Healthy" ? "tag-ok" : "tag-muted";
 
-      document.getElementById("dispatch-tbody").innerHTML = tbl.map(s => `
+      document.getElementById("dispatch-tbody").innerHTML = tbl.map(s => {
+        const fillPct = Math.round((s.bikes / s.cap) * 100);
+        const pNet = s.prior_net != null ? `${s.prior_net >= 0 ? "+" : ""}${s.prior_net.toFixed(2)}` : "—";
+        return `
         <tr>
           <td><span class="tag ${tagClass(s.status)}">${s.status.toUpperCase()}</span></td>
-          <td><b>${s.action}</b></td>
+          <td style="white-space:nowrap;"><b>${s.action}</b></td>
           <td><span class="mono" style="font-size:12px;color:var(--muted);">${s.id}</span> · <b>${s.name}</b></td>
           <td>${s.area}</td>
           <td>${s.hub ? `<span class="tag tag-hub">${s.skytrain} · ${s.skytrain_m}m</span>` : "—"}</td>
-          <td>${s.bikes} / ${s.cap} <span style="color:var(--muted);font-size:12px;">(${s.ebikes} e)</span></td>
-          <td><b>${s.pred.toFixed(1)}</b></td>
-          <td style="color:${s.delta < -0.5 ? p.empty : s.delta > 0.5 ? p.accent : p.muted};font-weight:500;">${s.delta >= 0 ? "+" : ""}${s.delta.toFixed(1)}</td>
-        </tr>`).join("") || `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:18px;">No stations match the current filters.</td></tr>`;
+          <td style="white-space:nowrap;">${s.bikes}/${s.cap} <span class="mono" style="color:var(--muted);font-size:11.5px;">(${fillPct}%)</span></td>
+          <td class="mono" style="white-space:nowrap;color:var(--muted);">${pNet}</td>
+          <td style="white-space:nowrap;"><b>${s.pred.toFixed(1)}</b></td>
+          <td style="white-space:nowrap;color:${s.delta < -0.5 ? p.empty : s.delta > 0.5 ? p.accent : p.muted};font-weight:500;">${s.delta >= 0 ? "+" : ""}${s.delta.toFixed(1)}</td>
+        </tr>`;
+      }).join("") || `<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:18px;">No stations match the current filters.</td></tr>`;
     }
 
     function renderAccuracy() {

@@ -26,3 +26,8 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: python src/pipeline.py "${{ github.event_name }}"
+      - name: Export snapshot and publish to Hugging Face Space
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: python src/export_snapshot.py --publish

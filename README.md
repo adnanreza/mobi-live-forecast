@@ -8,14 +8,14 @@ sdk_version: 6.33.0
 python_version: 3.12
 app_file: app.py
 pinned: false
-short_description: Live Mobi Vancouver bike-share rebalancing forecast with self-correcting predictions
+short_description: Live Mobi Vancouver bike-share rebalancing forecast
 ---
 
 # Mobi Vancouver — Live Rebalancing & Demand Forecast
 
 A live, self-correcting operational forecasting dashboard for Vancouver's **Mobi by Rogers** bike-share network. Built as a teaching portfolio project demonstrating end-to-end data integration, scheduled pipelines, honest online model evaluation, and interactive decision support.
 
-- **Live Dashboard (Hugging Face Spaces):** https://huggingface.co/spaces/adnanreza/mobi-live-forecast
+- **Live Public Dashboard (Hugging Face Spaces):** https://huggingface.co/spaces/adnanreza/mobi-live-forecast
 - **Source Code & Scheduled Pipeline (GitHub):** https://github.com/adnanreza/mobi-live-forecast
 - **Related Historical Analysis:** [Mobi Transit Explorer](https://mobi-transit-explorer.adnanreza.com/)
 
@@ -47,7 +47,7 @@ Every ~10 minutes, [`.github/workflows/refresh.yml`](.github/workflows/refresh.y
 2. **Score:** Matches 60-minute-ahead predictions against the nearest actual snapshot (±10 min tolerance) to stay robust to GitHub Actions cron jitter. Sudden jumps of `|Δ| ≥ 8 bikes/hr` are flagged as rebalancing van events and excluded from rider-demand MAE (while still counted transparently).
 3. **Retrain & Gate:** Fits an expanding-window **Ridge regression** model predicting 60-minute bike delta (`actual − current`), evaluated on an **unseen 2-hour holdout** alongside a **naive persistence baseline** (*"same as now"*) and the **historical prior**. The Ridge model only takes over live serving once it beats the prior on unseen data.
 4. **Learning Curve:** Evaluates multiple training-window sizes on the **same unseen 2-hour holdout**, isolating genuine model improvement from time-of-day activity swings.
-5. **Serve:** The Gradio dashboard (`app.py`) reads live tables directly from Neon over **HTTPS (port 443)** using a dedicated **read-only Postgres role** (`dashboard_reader`) and auto-refreshes every 2 minutes.
+5. **Serve:** Each scheduled run exports a compact JSON snapshot from Neon directly to the free **Hugging Face Static Space** ([`space/index.html`](space/index.html)), which auto-refreshes every 60 seconds with zero cold-start sleep. A full **Gradio** equivalent ([`app.py`](app.py)) is also included in the repository and queries Neon directly over HTTPS (port 443) using a dedicated read-only Postgres role (`dashboard_reader`).
 
 ---
 

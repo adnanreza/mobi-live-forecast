@@ -1153,6 +1153,11 @@
       if (area !== "ALL") filtered = filtered.filter(s => s.area === area);
       if (hub === "HUBS") filtered = filtered.filter(s => s.hub);
       else if (hub === "NONHUBS") filtered = filtered.filter(s => !s.hub);
+      if (query) {
+        filtered = filtered.filter(s =>
+          `${s.id} ${s.name} ${s.area} ${s.skytrain || ""}`.toLowerCase().includes(query)
+        );
+      }
 
       // 1. Operational Brief + Paired Van Recommendations
       const emptyList = filtered.filter(s => s.status === "Empty Risk").sort((a, b) => b.priority - a.priority);
@@ -1251,8 +1256,9 @@
         }
         const cLat = filtered.reduce((a, x) => a + x.lat, 0) / filtered.length;
         const cLon = filtered.reduce((a, x) => a + x.lon, 0) / filtered.length;
+        const zoomLevel = query ? (filtered.length <= 3 ? 14.0 : 12.8) : (area === "ALL" ? 11.7 : 12.8);
         Plotly.react("map-plot", traces, baseLayout(p, {
-          map: { style: p.mapStyle, center: { lat: cLat, lon: cLon }, zoom: area === "ALL" ? 11.7 : 12.8 },
+          map: { style: p.mapStyle, center: { lat: cLat, lon: cLon }, zoom: zoomLevel },
           margin: { l: 0, r: 0, t: 30, b: 0 }
         }), { responsive: true });
       }
@@ -1280,9 +1286,8 @@
         margin: { l: 138, r: 16, t: 36, b: 40 }
       }), { responsive: true, displayModeBar: false });
 
-      // 4. Dispatch Queue Table
-      let tbl = riskOnly ? filtered.filter(s => s.status === "Empty Risk" || s.status === "Full Risk") : filtered;
-      if (query) tbl = tbl.filter(s => `${s.id} ${s.name} ${s.area} ${s.skytrain || ""}`.toLowerCase().includes(query));
+      // 4. Dispatch Queue Table (when searching by name/ID, show healthy matches too so lookups never look broken)
+      let tbl = (riskOnly && !query) ? filtered.filter(s => s.status === "Empty Risk" || s.status === "Full Risk") : filtered;
       tbl = [...tbl].sort((a, b) => b.priority - a.priority || a.bikes - b.bikes).slice(0, 60);
       document.getElementById("dispatch-count").textContent = `SHOWING ${tbl.length} STATIONS`;
       const tagClass = st => st === "Empty Risk" ? "tag-empty" : st === "Full Risk" ? "tag-full" : st === "Healthy" ? "tag-ok" : "tag-muted";

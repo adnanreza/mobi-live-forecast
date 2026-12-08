@@ -50,7 +50,10 @@ def refresh_stations(conn) -> int:
     info = sources.mobi_station_information()
     for s in info:
         pt = Point(s["lon"], s["lat"])
-        area = next((n for n, poly in areas if poly.contains(pt)), "Outside City of Vancouver")
+        area = next((n for n, poly in areas if poly.contains(pt)), None)
+        if area is None:
+            # CoV's 22 local planning areas exclude UBC (provincial UEL) and Stanley Park (Park Board)
+            area = "UBC" if s["lon"] < -123.20 else "Stanley Park"
         dists = [(haversine_m(s["lat"], s["lon"], la, lo), n) for n, la, lo in sky]
         dist, nearest = min(dists) if dists else (None, None)
         conn.execute(

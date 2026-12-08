@@ -70,7 +70,7 @@ def build_snapshot() -> dict:
                     "name": r[1],
                     "lat": _num(r[2], 5),
                     "lon": _num(r[3], 5),
-                    "area": r[4] or "Outside City of Vancouver",
+                    "area": r[4] or "Vancouver",
                     "skytrain": r[5],
                     "skytrain_m": int(r[6]) if r[6] is not None else None,
                     "hub": bool(r[7]),

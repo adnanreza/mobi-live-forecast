@@ -866,7 +866,7 @@
           <li><strong>Persistence baseline &amp; Skill Score</strong>Over 60 minutes, "same as now" is hard to beat. Skill Score (<code>1 − MAE_served / MAE_naive</code>) controls for rush-hour vs. overnight swings.</li>
           <li><strong>Controlled learning curve</strong>Raw MAE moves with traffic and rain. Scoring increasing training windows on the identical unseen 2-hour holdout isolates true model learning.</li>
           <li><strong>Rebalancing van detection</strong>Sudden jumps of <code>|Δ| ≥ 8 bikes/hr</code> are vans moving stock, not rider demand. They are flagged, excluded from demand MAE, and counted transparently.</li>
-          <li><strong>Cron-jitter resilience</strong>Scheduled runs can start late or be skipped; predictions match the nearest actual snapshot within ±10 minutes rather than assuming rigid intervals.</li>
+          <li><strong>Cron-jitter resilience</strong>Scheduled runs can start late or be skipped; predictions match the nearest actual snapshot within ±20 minutes rather than assuming rigid intervals.</li>
         </ul>
       </section>
 

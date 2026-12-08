@@ -32,7 +32,7 @@ from seed_static import refresh_stations
 
 LOCAL_TZ = ZoneInfo("America/Vancouver")
 HORIZON = timedelta(minutes=60)
-MATCH_TOLERANCE = timedelta(minutes=10)
+MATCH_TOLERANCE = timedelta(minutes=20)
 REBALANCE_JUMP = 8           # |change| >= 8 bikes in an hour = a van moved bikes
 MIN_TRAIN_ROWS = 800
 HOLDOUT = timedelta(hours=2)
@@ -81,7 +81,7 @@ def score(conn, now: datetime) -> int:
                 order by abs(extract(epoch from s.snapshot_ts - p.target_ts))
                 limit 1
             ) m
-            where p.actual_bikes is null and p.target_ts <= %(now)s + interval '5 minutes'
+            where p.actual_bikes is null and p.target_ts <= %(now)s
         )
         update predictions p
            set actual_bikes = c.bikes, actual_ts = c.snapshot_ts,

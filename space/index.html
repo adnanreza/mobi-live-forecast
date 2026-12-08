@@ -536,6 +536,51 @@
     }
     .method-list strong { display: block; color: var(--ink); margin-bottom: 3px; }
 
+    /* Editorial Tooltips (fixed popover — never clipped by overflow containers) */
+    .tip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      border-bottom: 1px dotted var(--muted-2);
+      cursor: help;
+    }
+    .tip:hover, .tip:focus-visible { border-bottom-color: var(--accent); color: var(--ink); }
+    .tip-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      border: 1px solid var(--muted-2);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 9px;
+      line-height: 1;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+    #tooltip-pop {
+      position: fixed;
+      z-index: 9999;
+      max-width: 290px;
+      padding: 9px 12px;
+      background: var(--paper-2);
+      color: var(--ink);
+      border: 1px solid var(--rule);
+      border-radius: 5px;
+      font-family: "Inter Tight", sans-serif;
+      font-size: 12.5px;
+      font-weight: 400;
+      line-height: 1.4;
+      letter-spacing: 0;
+      text-transform: none;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 120ms ease;
+    }
+    #tooltip-pop.visible { opacity: 1; }
+
     /* Footer */
     .footer {
       margin-top: 32px;
@@ -744,41 +789,40 @@
       </section>
 
       <section class="section">
-        <div class="split-eq">
+        <div class="section-head" style="margin-bottom: 10px;">
           <div>
-            <div class="section-head" style="margin-bottom: 10px;">
-              <div>
-                <div class="eyebrow">Model Interpretability</div>
-                <h2>Learned Ridge feature weights</h2>
-              </div>
-            </div>
-            <div class="plot-frame"><div id="weights-plot" style="height: 330px;"></div></div>
+            <div class="eyebrow">Model Interpretability</div>
+            <h2>Learned Ridge feature weights</h2>
+            <p class="section-note">Each bar shows how strongly a feature pushes the predicted 60-minute bike change up (blue) or down (red).</p>
           </div>
+        </div>
+        <div class="plot-frame"><div id="weights-plot" style="height: 320px;"></div></div>
+      </section>
+
+      <section class="section">
+        <div class="section-head" style="margin-bottom: 10px;">
           <div>
-            <div class="section-head" style="margin-bottom: 10px;">
-              <div>
-                <div class="eyebrow">Holdout Gating Log</div>
-                <h2>Retrained model versions</h2>
-                <p class="section-note">The adaptive Ridge model stays in Shadow mode until it beats the historical prior on unseen data.</p>
-              </div>
-            </div>
-            <div class="table-wrap" style="max-height: 330px;">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Ver</th>
-                    <th>Trained</th>
-                    <th>Rows</th>
-                    <th>Holdout</th>
-                    <th>Prior</th>
-                    <th>Naive</th>
-                    <th>Mode</th>
-                  </tr>
-                </thead>
-                <tbody id="models-tbody"></tbody>
-              </table>
-            </div>
+            <div class="eyebrow">Holdout Gating Log</div>
+            <h2>Retrained model versions</h2>
+            <p class="section-note">Every 15-minute retrain is tested on the most recent unseen 2-hour window. The adaptive Ridge model stays in <b>Shadow</b> mode until it beats the historical prior on unseen data.</p>
           </div>
+        </div>
+        <div class="table-wrap" style="max-height: 360px;">
+          <table>
+            <thead>
+              <tr>
+                <th><span class="tip" tabindex="0" data-tip="Sequential model version trained on expanding live history in Neon PostgreSQL.">Version</span></th>
+                <th><span class="tip" tabindex="0" data-tip="Vancouver local time when this Ridge model version finished training.">Trained (Local)</span></th>
+                <th><span class="tip" tabindex="0" data-tip="Number of clean scored station-hours (excluding rebalancing van jumps) used to fit this version.">Train Rows</span></th>
+                <th><span class="tip" tabindex="0" data-tip="Mean Absolute Error (bikes) of this Ridge model on the most recent unseen 2-hour holdout window. Lower is better.">Holdout MAE</span></th>
+                <th><span class="tip" tabindex="0" data-tip="MAE of the 4-month historical trip archive prior on that exact same unseen 2-hour window.">Prior MAE</span></th>
+                <th><span class="tip" tabindex="0" data-tip="MAE of simply guessing 'same number of bikes as 60 minutes ago' on that same unseen window.">Naive MAE</span></th>
+                <th><span class="tip" tabindex="0" data-tip="ACTIVE = Ridge beat the historical prior on unseen data and now serves live forecasts. SHADOW = logged for evaluation while the prior continues serving safely.">Mode</span></th>
+                <th>Decision Note</th>
+              </tr>
+            </thead>
+            <tbody id="models-tbody"></tbody>
+          </table>
         </div>
       </section>
     </div>
@@ -903,13 +947,13 @@
             <thead>
               <tr>
                 <th>Run Time (Vancouver)</th>
-                <th>Trigger</th>
-                <th>Stations</th>
-                <th>Scored</th>
-                <th>Served MAE</th>
-                <th>Naive MAE</th>
-                <th>Engine</th>
-                <th>Duration</th>
+                <th><span class="tip" tabindex="0" data-tip="How the GitHub Actions workflow started: workflow_dispatch (Cloudflare 15-min edge cron or manual click) or schedule (GitHub native cron).">Trigger</span></th>
+                <th><span class="tip" tabindex="0" data-tip="Active Mobi bike-share docking stations ingested from the live GBFS feed during this run (262 total across Vancouver).">Docking Stations</span></th>
+                <th><span class="tip" tabindex="0" data-tip="Number of 60-minute-old predictions matched against newly arrived actual bike counts (±20 min window).">Scored</span></th>
+                <th><span class="tip" tabindex="0" data-tip="Mean Absolute Error (in bikes) of the live forecast served to dispatchers on this run's scored batch. Lower is better.">Served MAE</span></th>
+                <th><span class="tip" tabindex="0" data-tip="Mean Absolute Error of the naive persistence baseline ('same number of bikes as 60 minutes ago') on this same batch.">Naive MAE</span></th>
+                <th><span class="tip" tabindex="0" data-tip="Which forecast engine generated the live predictions in this run: Historical Prior (cold start) or Adaptive Ridge vN.">Engine</span></th>
+                <th><span class="tip" tabindex="0" data-tip="Total end-to-end runtime (live API ingest, scoring, Ridge retrain, and forecast write) in seconds.">Duration</span></th>
               </tr>
             </thead>
             <tbody id="runs-tbody"></tbody>
@@ -928,6 +972,7 @@
       </div>
     </footer>
   </main>
+  <div id="tooltip-pop" role="tooltip" aria-hidden="true"></div>
 
   <script>
     const WMO = {
@@ -1076,15 +1121,15 @@
       const wxSub = wx ? `Next hr ${(wx.precip_next_hr || 0).toFixed(1)} mm · wind ${Math.round(wx.wind_kmh || 0)} km/h` : "Waiting for weather";
 
       const cells = [
-        ["Last Refresh", ageMin !== null ? `${ageMin} min ago` : "—", fmtLocal(snapTs, true), ""],
-        ["Vancouver Weather", wxVal, wxSub, ""],
-        ["Bikes Available", `${totalBikes.toLocaleString()}`, `${totalEbikes.toLocaleString()} e-bikes · ${all.length} stations`, ""],
-        [`60-Min Risk (≤ ${thresh})`, `${emptyN} empty · ${fullN} full`, "Projected rebalancing alerts", (emptyN + fullN) > 0 ? "danger" : ""],
-        ["Active Model", engVal, engSub, "accent"]
+        ["Last Refresh", ageMin !== null ? `${ageMin} min ago` : "—", fmtLocal(snapTs, true), "", "Time since GitHub Actions last ingested live Mobi & weather feeds into Neon PostgreSQL and published fresh forecasts."],
+        ["Vancouver Weather", wxVal, wxSub, "", "Current Vancouver conditions from Open-Meteo plus forecasted rainfall over the next 60 minutes."],
+        ["Bikes Available", `${totalBikes.toLocaleString()}`, `${totalEbikes.toLocaleString()} e-bikes · ${all.length} stations`, "", "Total ready-to-ride classic bikes and e-bikes currently docked across all active Mobi bike-share stations."],
+        [`60-Min Risk (≤ ${thresh})`, `${emptyN} empty · ${fullN} full`, "Projected rebalancing alerts", (emptyN + fullN) > 0 ? "danger" : "", `Bike-share docking stations projected to drop to ≤ ${thresh} bikes (empty risk) or ≤ ${thresh} open docks (full risk) in 60 minutes.`],
+        ["Active Model", engVal, engSub, "accent", "Forecast engine currently serving predictions: Historical Prior during cold start, or Adaptive Ridge (L2 linear) once it beats the prior on unseen data."]
       ];
-      document.getElementById("kpi-strip").innerHTML = cells.map(([l, v, s, cls]) => `
+      document.getElementById("kpi-strip").innerHTML = cells.map(([l, v, s, cls, tip]) => `
         <div class="kpi-cell">
-          <div class="eyebrow">${l}</div>
+          <div class="eyebrow"><span class="tip" tabindex="0" data-tip="${tip}">${l}<span class="tip-icon" aria-hidden="true">?</span></span></div>
           <div class="kpi-val ${cls}">${v}</div>
           <div class="kpi-sub">${s}</div>
         </div>`).join("");
@@ -1266,15 +1311,15 @@
       } else {
         const skill = acc.mae_naive > 0 ? (1 - acc.mae_served / acc.mae_naive) * 100 : 0;
         const cells = [
-          ["Served MAE", `${acc.mae_served.toFixed(3)}`, `${acc.clean_scored.toLocaleString()} clean station-hours`, "accent"],
-          ["Naive Baseline", `${acc.mae_naive.toFixed(3)}`, "Persistence ('same as now')", ""],
-          ["Historical Prior", `${acc.mae_prior.toFixed(3)}`, "4 months of Mobi trip logs", ""],
-          ["Skill vs. Naive", `${skill >= 0 ? "+" : ""}${skill.toFixed(1)}%`, "1 − MAE_served / MAE_naive", skill >= 0 ? "accent" : "danger"],
-          ["Van Jumps Flagged", `${acc.rebalance_events.toLocaleString()}`, `|Δ| ≥ 8 bikes/hr · ${models.length} retrains`, ""]
+          ["Served MAE", `${acc.mae_served.toFixed(3)}`, `${acc.clean_scored.toLocaleString()} clean station-hours`, "accent", "Mean Absolute Error (in bikes) of the live 60-minute forecast served to dispatchers — lower is better."],
+          ["Naive Baseline", `${acc.mae_naive.toFixed(3)}`, "Persistence ('same as now')", "", "Error of simply guessing 'same number of bikes as 60 minutes ago'. Surprisingly tough to beat over short horizons."],
+          ["Historical Prior", `${acc.mae_prior.toFixed(3)}`, "4 months of Mobi trip logs", "", "Error of predicting each station using its average hourly net flow from 4 months of Mobi trip archives."],
+          ["Skill vs. Naive", `${skill >= 0 ? "+" : ""}${skill.toFixed(1)}%`, "1 − MAE_served / MAE_naive", skill >= 0 ? "accent" : "danger", "Percentage improvement over the naive baseline (positive = better than naive). Controls for busy rush hours vs. quiet overnight periods."],
+          ["Van Jumps Flagged", `${acc.rebalance_events.toLocaleString()}`, `|Δ| ≥ 8 bikes/hr · ${models.length} retrains`, "", "Sudden jumps of ≥ 8 bikes in an hour indicate Mobi rebalancing vans unloading stock rather than rider demand; excluded from demand MAE and counted here."]
         ];
-        wrap.innerHTML = `<section class="kpi-band" style="margin-bottom:22px;border-top:1px solid var(--rule);">${cells.map(([l, v, s, cls]) => `
+        wrap.innerHTML = `<section class="kpi-band" style="margin-bottom:22px;border-top:1px solid var(--rule);">${cells.map(([l, v, s, cls, tip]) => `
           <div class="kpi-cell">
-            <div class="eyebrow">${l}</div>
+            <div class="eyebrow"><span class="tip" tabindex="0" data-tip="${tip}">${l}<span class="tip-icon" aria-hidden="true">?</span></span></div>
             <div class="kpi-val ${cls}">${v}</div>
             <div class="kpi-sub">${s}</div>
           </div>`).join("")}</section>`;
@@ -1375,7 +1420,7 @@
       // 4. Feature Weights & Models Table
       if (!models.length) {
         emptyPlot("weights-plot", "Awaiting first retrain (≥ 800 scored rows)", "Ridge feature weights appear automatically after the first live retrain.");
-        document.getElementById("models-tbody").innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:16px;">No retrains yet — collecting initial scored observations.</td></tr>`;
+        document.getElementById("models-tbody").innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:16px;">No retrains yet — collecting initial scored observations.</td></tr>`;
       } else {
         const latest = models[0];
         const pairs = Object.entries(latest.coefs || {}).sort((a, b) => a[1] - b[1]);
@@ -1387,18 +1432,19 @@
         }], baseLayout(p, {
           xaxis: { title: { text: `Ridge v${latest.version} weight (n = ${latest.n_train.toLocaleString()})`, font: { size: 11.5, color: p.muted } }, gridcolor: p.grid, zerolinecolor: p.rule, tickfont: { color: p.muted, size: 11 } },
           yaxis: { tickfont: { color: p.ink, size: 12 }, gridcolor: "transparent" },
-          margin: { l: 155, r: 16, t: 18, b: 40 }
+          margin: { l: 160, r: 20, t: 18, b: 40 }
         }), { responsive: true, displayModeBar: false });
 
         document.getElementById("models-tbody").innerHTML = models.map(m => `
           <tr>
-            <td class="mono"><b>v${m.version}</b></td>
-            <td>${fmtLocal(m.trained_at, true)}</td>
-            <td>${m.n_train.toLocaleString()}</td>
-            <td>${m.holdout_mae != null ? m.holdout_mae.toFixed(3) : "—"}</td>
-            <td>${m.holdout_prior_mae != null ? m.holdout_prior_mae.toFixed(3) : "—"}</td>
-            <td>${m.holdout_naive_mae != null ? m.holdout_naive_mae.toFixed(3) : "—"}</td>
-            <td><span class="tag ${m.active ? "tag-ok" : "tag-muted"}">${m.active ? "ACTIVE" : "SHADOW"}</span></td>
+            <td class="mono" style="white-space:nowrap;"><b>v${m.version}</b></td>
+            <td style="white-space:nowrap;">${fmtLocal(m.trained_at, true)}</td>
+            <td style="white-space:nowrap;">${m.n_train.toLocaleString()}</td>
+            <td class="mono" style="white-space:nowrap;">${m.holdout_mae != null ? m.holdout_mae.toFixed(3) : "—"}</td>
+            <td class="mono" style="white-space:nowrap;">${m.holdout_prior_mae != null ? m.holdout_prior_mae.toFixed(3) : "—"}</td>
+            <td class="mono" style="white-space:nowrap;">${m.holdout_naive_mae != null ? m.holdout_naive_mae.toFixed(3) : "—"}</td>
+            <td style="white-space:nowrap;"><span class="tag ${m.active ? "tag-ok" : "tag-muted"}">${m.active ? "ACTIVE" : "SHADOW"}</span></td>
+            <td style="color:var(--muted);">${m.note || "—"}</td>
           </tr>`).join("");
       }
     }
@@ -1508,6 +1554,43 @@
       await loadData();
       setTimeout(() => btn.classList.remove("spinning"), 700);
     });
+
+    // Floating tooltip controller (works on hover + keyboard focus, never clipped)
+    const tipPop = document.getElementById("tooltip-pop");
+    function showTip(el) {
+      const text = el.getAttribute("data-tip");
+      if (!text) return;
+      tipPop.textContent = text;
+      tipPop.classList.add("visible");
+      tipPop.setAttribute("aria-hidden", "false");
+      const r = el.getBoundingClientRect();
+      const pw = tipPop.offsetWidth, ph = tipPop.offsetHeight;
+      let left = r.left + r.width / 2 - pw / 2;
+      left = Math.max(12, Math.min(window.innerWidth - pw - 12, left));
+      let top = r.top - ph - 8;
+      if (top < 12) top = r.bottom + 8;
+      tipPop.style.left = `${left}px`;
+      tipPop.style.top = `${top}px`;
+    }
+    function hideTip() {
+      tipPop.classList.remove("visible");
+      tipPop.setAttribute("aria-hidden", "true");
+    }
+    document.addEventListener("mouseover", e => {
+      const el = e.target.closest("[data-tip]");
+      if (el) showTip(el);
+    });
+    document.addEventListener("mouseout", e => {
+      if (e.target.closest("[data-tip]")) hideTip();
+    });
+    document.addEventListener("focusin", e => {
+      const el = e.target.closest("[data-tip]");
+      if (el) showTip(el);
+    });
+    document.addEventListener("focusout", e => {
+      if (e.target.closest("[data-tip]")) hideTip();
+    });
+    window.addEventListener("scroll", hideTip, { passive: true });
 
     loadData();
     setInterval(loadData, 60000);

@@ -1,4 +1,4 @@
-"""One refresh cycle, run by GitHub Actions every ~10 minutes.
+"""One refresh cycle, run by GitHub Actions every 15 minutes.
 
   1. ingest   - live Mobi station status + Open-Meteo weather -> Neon
   2. score    - match earlier 60-min-ahead predictions to the actual bike counts

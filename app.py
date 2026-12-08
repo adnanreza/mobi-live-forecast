@@ -40,7 +40,7 @@ All four external sources are ingested into **one PostgreSQL database (Neon)** s
 
 | # | Source | Type & Cadence | What It Contributes |
 |---|---|---|---|
-| **1** | **Mobi by Rogers GBFS v2.3** | Live API (~every 10 min via GitHub Actions) | Real-time bikes, e-bikes, open docks, and renting/returning flags across 262 stations |
+| **1** | **Mobi by Rogers GBFS v2.3** | Live API (every 15 min via GitHub Actions) | Real-time bikes, e-bikes, open docks, and renting/returning flags across 262 stations |
 | **2** | **Open-Meteo Forecast API** | Live + next-hour forecast API | Vancouver temperature, wind, current rain, and next-hour precipitation (`precip_next_hr`) |
 | **3** | **City of Vancouver Open Data** | Static public GIS datasets (`local-area-boundary`, `rapid-transit-stations`) | Spatial join tagging every Mobi station with its Vancouver neighborhood and SkyTrain hub status (≤ 350 m) |
 | **4** | **Mobi Historical Trip Archive** | Public monthly CSV archive (`mobibikes.ca/en/system-data`) | Per-station, per-hour weekday/weekend net arrival prior — gives an informed forecast even during cold start |
@@ -49,8 +49,8 @@ All four external sources are ingested into **one PostgreSQL database (Neon)** s
 
 ### How the Self-Correcting Forecast Loop Works
 
-1. **Scheduled Refresh (GitHub Actions):** Runs every ~10 minutes (offset from `:00`/`:30` to avoid cron congestion), plus on-demand `workflow_dispatch`.
-2. **Timestamp-Matched Scoring:** Matches 60-minute-ahead forecasts to the nearest actual snapshot (±10 min window), so delayed or skipped cron ticks never corrupt accuracy metrics.
+1. **Scheduled Refresh (GitHub Actions):** Runs every 15 minutes via scheduled trigger, plus on-demand `workflow_dispatch`.
+2. **Timestamp-Matched Scoring:** Matches 60-minute-ahead forecasts to the nearest actual snapshot (±20 min window), so delayed or skipped cron ticks never corrupt accuracy metrics.
 3. **Honest Baseline & Gating:** Every forecast is scored alongside a **naive persistence baseline** (*"same as now"*) and the **historical prior**. The adaptive **Ridge regression** model retrains on an expanding window of live data and **only activates once it beats the prior on an unseen 2-hour holdout**.
 4. **Controlled Learning Curve:** Because raw MAE rises during rush hour and drops overnight, we evaluate multiple training-window sizes on the **same unseen 2-hour holdout** — isolating true learning from time-of-day activity.
 5. **Rebalancing Outlier Flagging:** Sudden jumps of `|Δ| ≥ 8 bikes/hr` indicate Mobi rebalancing vans rather than rider demand; they are flagged and excluded from rider-demand MAE (and counted transparently).

@@ -32,7 +32,7 @@ A live, self-correcting operational forecasting dashboard for Vancouver's **Mobi
 
 | # | Data Source | Cadence | Role in the Pipeline |
 |---|---|---|---|
-| 1 | **Mobi by Rogers GBFS v2.3** (`station_information.json`, `station_status.json`) | Live (~every 10 min via GitHub Actions) | Real-time bikes, e-bikes, open docks, and station status across 262 stations |
+| 1 | **Mobi by Rogers GBFS v2.3** (`station_information.json`, `station_status.json`) | Live (every 15 min via GitHub Actions) | Real-time bikes, e-bikes, open docks, and station status across 262 stations |
 | 2 | **Open-Meteo Weather API** | Live + next-hour forecast | Vancouver temperature, wind, current precipitation, and next-hour rain forecast |
 | 3 | **City of Vancouver Open Data** (`local-area-boundary`, `rapid-transit-stations`) | Static GIS reference | Spatial join tagging every Mobi station with its Vancouver neighborhood and distance to the nearest SkyTrain station (hubs ≤ 350 m) |
 | 4 | **Mobi Historical Trip Archive** (`mobibikes.ca/en/system-data`) | Historical prior (4 months of trip logs) | Per-station, per-hour weekday/weekend net flow prior so forecasts are useful from minute one |
@@ -41,7 +41,7 @@ A live, self-correcting operational forecasting dashboard for Vancouver's **Mobi
 
 ## How Self-Correction & Evaluation Work
 
-Every ~10 minutes, [`.github/workflows/refresh.yml`](.github/workflows/refresh.yml) executes [`src/pipeline.py`](src/pipeline.py):
+Every 15 minutes, [`.github/workflows/refresh.yml`](.github/workflows/refresh.yml) executes [`src/pipeline.py`](src/pipeline.py):
 
 1. **Ingest:** Fetches live Mobi station status and Vancouver weather into Neon PostgreSQL.
 2. **Score:** Matches 60-minute-ahead predictions against the nearest actual snapshot (±20 min tolerance) to stay robust to GitHub Actions cron jitter. Sudden jumps of `|Δ| ≥ 8 bikes/hr` are flagged as rebalancing van events and excluded from rider-demand MAE (while still counted transparently).

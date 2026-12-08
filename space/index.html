@@ -801,7 +801,7 @@
           <div class="step-col">
             <span class="eyebrow">02 · Schedule</span>
             <h3>GitHub Actions</h3>
-            <p>Runs every ~10 minutes (offset from :00/:30 to reduce cron congestion) plus manual dispatch.</p>
+            <p>Runs every 15 minutes via scheduled trigger (with manual dispatch) and an advisory DB lock.</p>
           </div>
           <div class="step-col">
             <span class="eyebrow">03 · Warehouse</span>
@@ -829,7 +829,7 @@
               <tr>
                 <td class="mono">01</td>
                 <td><b>Mobi by Rogers GBFS v2.3</b></td>
-                <td class="mono">Live (~10 min)</td>
+                <td class="mono">Live (15 min)</td>
                 <td>Real-time bikes, e-bikes, open docks, and renting/returning flags across 262 stations.</td>
               </tr>
               <tr>
@@ -1237,7 +1237,7 @@
       if (!acc.clean_scored) {
         wrap.innerHTML = `
           <div class="notice">
-            <strong>Warming up (Cold Start):</strong> Live 60-minute-ahead predictions are running every ~10 minutes via GitHub Actions.
+            <strong>Warming up (Cold Start):</strong> Live 60-minute-ahead predictions are running every 15 minutes via GitHub Actions.
             The first forecasts will be scored against real arrivals at <strong>${fmtLocal(acc.next_score_ts)}</strong>.
             Until enough scored data accumulates and the adaptive Ridge model beats the historical prior on an unseen 2-hour holdout,
             the historical prior safely serves live forecasts.

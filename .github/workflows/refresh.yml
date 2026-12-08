@@ -1,0 +1,28 @@
+name: refresh-data
+
+on:
+  schedule:
+    # every 10 minutes, offset from :00/:30 when GitHub's scheduler is busiest
+    - cron: "3,13,23,33,43,53 * * * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-pipeline.txt
+      - run: pip install -r requirements-pipeline.txt
+      - name: Ingest, score, retrain, predict
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python src/pipeline.py "${{ github.event_name }}"

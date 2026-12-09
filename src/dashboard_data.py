@@ -180,32 +180,47 @@ def fetch_dashboard_bundle() -> dict:
 
     accuracy_summary = query_df(
         """
+        with matched as (
+            select *,
+                   (actual_bikes is not null and abs(extract(epoch from actual_ts - target_ts)) <= 480) as valid_match
+            from predictions
+        )
         select
-            count(*) filter (where actual_bikes is not null) as total_scored,
-            count(*) filter (where actual_bikes is not null and not rebalance_flag) as clean_scored,
-            count(*) filter (where actual_bikes is not null and rebalance_flag) as rebalance_events,
-            avg(abs(served_pred - actual_bikes)) filter (where actual_bikes is not null and not rebalance_flag) as mae_served,
-            avg(abs(model_pred - actual_bikes)) filter (where actual_bikes is not null and not rebalance_flag) as mae_model,
-            avg(abs(prior_pred - actual_bikes)) filter (where actual_bikes is not null and not rebalance_flag) as mae_prior,
-            avg(abs(naive_pred - actual_bikes)) filter (where actual_bikes is not null and not rebalance_flag) as mae_naive,
-            sqrt(avg(power(served_pred - actual_bikes, 2)) filter (where actual_bikes is not null and not rebalance_flag)) as rmse_served,
-            min(target_ts) filter (where actual_bikes is null) as next_score_ts
-        from predictions
+            count(*) filter (where valid_match) as total_scored,
+            count(*) filter (where valid_match and not rebalance_flag) as clean_scored,
+            count(*) filter (where valid_match and rebalance_flag) as rebalance_events,
+            avg(abs(served_pred - actual_bikes)) filter (where valid_match and not rebalance_flag) as mae_served,
+            avg(abs(model_pred - actual_bikes)) filter (where valid_match and not rebalance_flag) as mae_model,
+            avg(abs(prior_pred - actual_bikes)) filter (where valid_match and not rebalance_flag) as mae_prior,
+            avg(abs(naive_pred - actual_bikes)) filter (where valid_match and not rebalance_flag) as mae_naive,
+            sqrt(avg(power(served_pred - actual_bikes, 2)) filter (where valid_match and not rebalance_flag)) as rmse_served,
+            sqrt(avg(power(naive_pred - actual_bikes, 2)) filter (where valid_match and not rebalance_flag)) as rmse_naive,
+            min(target_ts) filter (where actual_bikes is null and target_ts > now() - interval '20 minutes') as next_score_ts
+        from matched
         """
     )
 
     hourly_errors = query_df(
         """
+        with wx_hr as (
+            select date_trunc('hour', snapshot_ts) as hr,
+                   avg(coalesce(precip_mm, 0)) as obs_precip
+            from weather_snapshots
+            group by 1
+        )
         select
             date_trunc('hour', p.target_ts) as hour_utc,
             count(*) as n_obs,
             avg(abs(p.served_pred - p.actual_bikes)) as mae_served,
             avg(abs(p.prior_pred - p.actual_bikes)) as mae_prior,
             avg(abs(p.naive_pred - p.actual_bikes)) as mae_naive,
-            avg(p.precip_next_hr) as avg_precip
+            coalesce(w.obs_precip, 0) as avg_precip
         from predictions p
-        where p.actual_bikes is not null and not p.rebalance_flag
-        group by 1
+        left join wx_hr w on w.hr = date_trunc('hour', p.target_ts)
+        where p.actual_bikes is not null
+          and not p.rebalance_flag
+          and abs(extract(epoch from p.actual_ts - p.target_ts)) <= 480
+        group by 1, w.obs_precip
         order by 1 asc
         """
     )

@@ -76,18 +76,24 @@ create table if not exists model_versions (
     features jsonb not null,
     coefs jsonb not null,
     intercept real not null,
-    active boolean not null,         -- false while the model has not beaten the prior
+    active boolean not null,         -- true when Ridge is selected to serve forecasts
     holdout_mae real,
     holdout_prior_mae real,
     holdout_naive_mae real,
-    note text
+    note text,
+    alpha real,
+    coefs_raw jsonb,
+    served_engine text
 );
+alter table model_versions add column if not exists alpha real;
+alter table model_versions add column if not exists coefs_raw jsonb;
+alter table model_versions add column if not exists served_engine text;
 
 create table if not exists predictions (
     made_at timestamptz not null,
     station_id text not null,
     target_ts timestamptz not null,
-    model_version int,               -- null = served by the historical prior (cold start)
+    model_version int,               -- null = served by the historical prior or naive fallback
     capacity int not null,
     current_bikes int not null,
     -- features (stored so the model can retrain on exactly what it saw)
@@ -110,10 +116,13 @@ create table if not exists predictions (
     actual_bikes int,
     actual_ts timestamptz,
     rebalance_flag boolean,
+    scored_at timestamptz,
     primary key (made_at, station_id)
 );
+alter table predictions add column if not exists scored_at timestamptz;
 create index if not exists predictions_target on predictions (target_ts);
 create index if not exists predictions_unscored on predictions (made_at) where actual_bikes is null;
+create index if not exists predictions_scored_at on predictions (scored_at) where scored_at is not null;
 
 create table if not exists learning_curve (
     run_ts timestamptz not null,
@@ -135,8 +144,10 @@ create table if not exists pipeline_runs (
     mae_naive real,
     served_version int,
     duration_s real,
-    note text
+    note text,
+    served_engine text
 );
+alter table pipeline_runs add column if not exists served_engine text;
 """
 
 

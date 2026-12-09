@@ -32,10 +32,10 @@
       --accent: #196ea9;
       --accent-ink: #004676;
       --accent-wash: rgba(25, 110, 169, 0.08);
-      --danger: #b91c1c;
-      --danger-wash: rgba(185, 28, 28, 0.09);
-      --warn: #b45309;
-      --warn-wash: rgba(180, 83, 9, 0.10);
+      --danger: #c0392b;
+      --danger-wash: rgba(192, 57, 43, 0.10);
+      --warn: #196ea9;
+      --warn-wash: rgba(25, 110, 169, 0.11);
       --ok: #0f766e;
       --ok-wash: rgba(15, 118, 110, 0.09);
       --chart-grid: rgba(148, 153, 157, 0.18);
@@ -55,10 +55,10 @@
       --accent: #5fa5de;
       --accent-ink: #79b8ed;
       --accent-wash: rgba(95, 165, 222, 0.12);
-      --danger: #f87171;
-      --danger-wash: rgba(248, 113, 113, 0.14);
-      --warn: #fbbf24;
-      --warn-wash: rgba(251, 191, 36, 0.14);
+      --danger: #f0645a;
+      --danger-wash: rgba(240, 100, 90, 0.15);
+      --warn: #5fa5de;
+      --warn-wash: rgba(95, 165, 222, 0.16);
       --ok: #34d399;
       --ok-wash: rgba(52, 211, 153, 0.12);
       --chart-grid: rgba(237, 237, 237, 0.09);
@@ -434,7 +434,7 @@
     .tag-empty { background: var(--danger-wash); color: var(--danger); }
     .tag-full { background: var(--warn-wash); color: var(--warn); }
     .tag-ok { background: var(--ok-wash); color: var(--ok); }
-    .tag-hub { background: var(--accent-wash); color: var(--accent); }
+    .tag-hub { background: var(--paper); color: var(--ink-2); border: 1px solid var(--rule); }
     .tag-muted { background: var(--paper-2); color: var(--muted); border: 1px solid var(--rule); }
 
     /* Grids */
@@ -1017,9 +1017,9 @@
         grid: dark ? "rgba(237,237,237,0.09)" : "rgba(148,153,157,0.18)",
         accent: dark ? "#5fa5de" : "#196ea9",
         rain: dark ? "rgba(95,165,222,0.22)" : "rgba(25,110,169,0.18)",
-        empty: dark ? "#f87171" : "#b91c1c",
-        full: dark ? "#fbbf24" : "#b45309",
-        healthy: dark ? "#6b7280" : "#8b959e",
+        empty: dark ? "#f0645a" : "#c0392b",
+        full: dark ? "#5fa5de" : "#196ea9",
+        healthy: dark ? "#64748b" : "#94a3b8",
         sky: dark ? "#ededed" : "#090e11",
         mapStyle: dark ? "carto-darkmatter" : "carto-positron"
       };

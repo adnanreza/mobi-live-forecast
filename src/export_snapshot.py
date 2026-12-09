@@ -218,7 +218,7 @@ def build_snapshot() -> dict:
             for r in he_rows
         ]
 
-        # 6. Controlled learning curve (latest retrain)
+        # 6. Legacy learning_curve table (kept empty/compatible for older snapshots)
         lc_rows = conn.execute(
             """
             select train_hours, n_train, mae_model, mae_prior, mae_naive
@@ -238,7 +238,7 @@ def build_snapshot() -> dict:
             for r in lc_rows
         ]
 
-        # 7. Model versions & latest learned coefficients (up to 200 versions for >= 48h self-correction view)
+        # 7. Calibration history (up to 200 updates for >= 48h live pace chart)
         m_rows = conn.execute(
             """
             select version, trained_at, n_train, train_hours, coefs, coefs_raw,
@@ -250,22 +250,25 @@ def build_snapshot() -> dict:
         models = []
         for r in m_rows:
             coefs = r[4] if isinstance(r[4], dict) else json.loads(r[4])
-            coefs_raw = None
-            if r[5] is not None:
-                raw_obj = r[5] if isinstance(r[5], dict) else json.loads(r[5])
-                coefs_raw = {k: _num(v, 4) for k, v in raw_obj.items()}
+            pace = None
+            pace_scores = None
+            if isinstance(coefs, dict) and "pace" in coefs:
+                pace = _num(coefs.get("pace"), 2)
+                raw_ps = coefs.get("pace_scores")
+                if isinstance(raw_ps, dict):
+                    pace_scores = {str(k): _num(v, 4) for k, v in raw_ps.items()}
+            elif r[7] is not None and 0.0 <= float(r[7]) <= 1.0:
+                pace = _num(r[7], 2)
             models.append(
                 {
                     "version": int(r[0]),
                     "trained_at": _iso(r[1]),
                     "n_train": int(r[2]),
                     "train_hours": _num(r[3], 2),
-                    "coefs": {k: _num(v, 4) for k, v in coefs.items()},
-                    "coefs_raw": coefs_raw,
-                    "intercept": _num(r[6], 4),
-                    "alpha": _num(r[7], 4),
+                    "pace": pace,
+                    "pace_scores": pace_scores,
                     "active": bool(r[8]),
-                    "served_engine": r[9] or ("ridge" if r[8] else "prior"),
+                    "served_engine": r[9] or ("pace" if r[8] else "naive"),
                     "holdout_mae": _num(r[10], 4),
                     "holdout_prior_mae": _num(r[11], 4),
                     "holdout_naive_mae": _num(r[12], 4),
@@ -277,7 +280,7 @@ def build_snapshot() -> dict:
         run_rows = conn.execute(
             """
             select run_ts, trigger, n_stations, n_scored,
-                   mae_model, mae_prior, mae_naive, served_version, served_engine, duration_s
+                   mae_model, mae_prior, mae_naive, served_version, served_engine, duration_s, note
             from pipeline_runs order by run_ts desc limit 30
             """
         ).fetchall()
@@ -291,8 +294,9 @@ def build_snapshot() -> dict:
                 "mae_prior": _num(r[5], 3),
                 "mae_naive": _num(r[6], 3),
                 "version": int(r[7]) if r[7] is not None else None,
-                "served_engine": r[8] or ("ridge" if r[7] is not None else "prior"),
+                "served_engine": r[8] or ("pace" if r[7] is not None else "naive"),
                 "duration_s": _num(r[9], 1),
+                "note": r[10],
             }
             for r in run_rows
         ]
@@ -376,14 +380,18 @@ def build_snapshot() -> dict:
                 )
 
     served_engine = (
-        runs[0]["served_engine"]
-        if runs
-        else (models[0]["served_engine"] if models else "prior")
+        models[0]["served_engine"]
+        if models
+        else (runs[0]["served_engine"] if runs else "pace")
     )
     served_version = (
-        runs[0]["version"]
-        if runs and runs[0]["served_engine"] == "ridge"
-        else (models[0]["version"] if models and models[0]["active"] else None)
+        models[0]["version"]
+        if models
+        else (runs[0]["version"] if runs else None)
+    )
+    served_pace = models[0]["pace"] if models else None
+    rain_damped = bool(
+        weather_latest and (weather_latest.get("precip_next_hr") or 0) >= 0.2
     )
 
     return {
@@ -393,6 +401,8 @@ def build_snapshot() -> dict:
             "weather": weather_latest,
             "served_engine": served_engine,
             "served_version": served_version,
+            "served_pace": served_pace,
+            "rain_damped": rain_damped,
             "default_station_id": featured_ids[0] if featured_ids else None,
             "n_stations": len(stations),
             "n_hubs": sum(1 for s in stations if s["hub"]),

@@ -76,7 +76,7 @@ create table if not exists model_versions (
     features jsonb not null,
     coefs jsonb not null,
     intercept real not null,
-    active boolean not null,         -- true when Ridge is selected to serve forecasts
+    active boolean not null,         -- true when live pace > 0% is active
     holdout_mae real,
     holdout_prior_mae real,
     holdout_naive_mae real,
@@ -96,7 +96,7 @@ create table if not exists predictions (
     model_version int,               -- null = served by the historical prior or naive fallback
     capacity int not null,
     current_bikes int not null,
-    -- features (stored so the model can retrain on exactly what it saw)
+    -- context values logged alongside each forecast
     prior_net real not null,
     trend_30 real not null,
     trend_60 real not null,

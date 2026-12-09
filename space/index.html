@@ -335,7 +335,7 @@
     }
     .field { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 165px; }
     .field.compact { flex: 0 0 auto; min-width: 130px; }
-    .field select, .field input[type="text"] {
+    .field select, .field input[type="text"], .field input[type="search"] {
       appearance: none;
       background: var(--paper);
       color: var(--ink);
@@ -346,7 +346,7 @@
       font-size: 14px;
       transition: border-color 180ms ease;
     }
-    .field select:hover, .field input[type="text"]:hover { border-color: var(--muted-2); }
+    .field select:hover, .field input[type="text"]:hover, .field input[type="search"]:hover { border-color: var(--muted-2); }
     .slider-wrap { display: flex; align-items: center; gap: 10px; padding: 5px 0; }
     .slider-wrap input[type="range"] { flex: 1; accent-color: var(--accent); cursor: pointer; }
     .mono-badge {
@@ -665,12 +665,15 @@
           </div>
         </div>
         <div class="field">
-          <label class="eyebrow" for="f-search">Search Station</label>
-          <input type="text" id="f-search" placeholder="Commercial, Rogers, Burrard…" />
+          <label class="eyebrow" for="f-search">Search Station / Street / SkyTrain</label>
+          <input type="search" id="f-search" placeholder="e.g. granville georgia, rogers, 0245, empty…" autocomplete="off" />
         </div>
         <div class="field compact">
           <span class="eyebrow">Queue Scope</span>
-          <label class="check-label"><input type="checkbox" id="f-risk-only" checked /> At-risk only</label>
+          <div style="display:flex;align-items:center;gap:12px;">
+            <label class="check-label"><input type="checkbox" id="f-risk-only" checked /> At-risk only</label>
+            <button type="button" class="ulink mono" id="reset-filters-btn" style="font-size:11px;display:none;">Reset</button>
+          </div>
         </div>
       </div>
 
@@ -1149,14 +1152,19 @@
       const all = classify(DATA.stations || [], thresh);
       renderKpis(all, thresh);
 
+      const tokens = query ? query.split(/[\s,&/·-]+/).filter(Boolean) : [];
+      const hasActiveFilters = area !== "ALL" || hub !== "ALL" || thresh !== 2 || tokens.length > 0;
+      document.getElementById("reset-filters-btn").style.display = hasActiveFilters ? "inline" : "none";
+
       let filtered = all;
       if (area !== "ALL") filtered = filtered.filter(s => s.area === area);
       if (hub === "HUBS") filtered = filtered.filter(s => s.hub);
       else if (hub === "NONHUBS") filtered = filtered.filter(s => !s.hub);
-      if (query) {
-        filtered = filtered.filter(s =>
-          `${s.id} ${s.name} ${s.area} ${s.skytrain || ""}`.toLowerCase().includes(query)
-        );
+      if (tokens.length) {
+        filtered = filtered.filter(s => {
+          const hay = `${s.id} ${s.name} ${s.area} ${s.skytrain || ""} ${s.status} ${s.hub ? "skytrain hub" : ""} ${s.ebikes > 0 ? "ebike" : ""}`.toLowerCase();
+          return tokens.every(tok => hay.includes(tok));
+        });
       }
 
       // 1. Operational Brief + Paired Van Recommendations
@@ -1171,46 +1179,58 @@
           ((wx.precip_next_hr || 0) >= 0.5 ? "expect softer ridership and slower dock turnover." : "dry/light conditions, expect normal commuter turnover.")
         : "";
 
-      const items = [];
-      for (const r of emptyList.slice(0, 4)) {
-        const hubTag = r.hub ? `<span class="tag tag-hub">SKYTRAIN · ${r.skytrain} (${r.skytrain_m}m)</span>` : "";
-        let donorHtml = "";
-        if (surplusPool.length) {
-          let best = null, bestD = Infinity;
-          for (const d of surplusPool) {
-            const km = haversineKm(r.lat, r.lon, d.lat, d.lon);
-            if (km < bestD) { bestD = km; best = d; }
+      if (!filtered.length) {
+        document.getElementById("recs-card").innerHTML = `
+          <div class="eyebrow" style="margin-bottom:6px;">No Matching Stations</div>
+          <p style="margin-bottom:0;">
+            Zero stations match your current combination of filters
+            ${area !== "ALL" ? `(neighborhood: <strong>${area}</strong>)` : ""}
+            ${hub !== "ALL" ? `(proximity filter active)` : ""}
+            ${tokens.length ? `(search: <strong>${query.replace(/[<>&"]/g, "")}</strong>)` : ""}.
+            <button type="button" class="ulink mono" onclick="resetOpsFilters()" style="margin-left:8px;font-size:12px;">Reset all filters</button>
+          </p>`;
+      } else {
+        const items = [];
+        for (const r of emptyList.slice(0, 4)) {
+          const hubTag = r.hub ? `<span class="tag tag-hub">SKYTRAIN · ${r.skytrain} (${r.skytrain_m}m)</span>` : "";
+          let donorHtml = "";
+          if (surplusPool.length) {
+            let best = null, bestD = Infinity;
+            for (const d of surplusPool) {
+              const km = haversineKm(r.lat, r.lon, d.lat, d.lon);
+              if (km < bestD) { bestD = km; best = d; }
+            }
+            if (best) donorHtml = `<span>&larr; source from <b>${best.name}</b> (${best.bikes}/${best.cap}, ${bestD.toFixed(1)} km)</span>`;
           }
-          if (best) donorHtml = `<span>&larr; source from <b>${best.name}</b> (${best.bikes}/${best.cap}, ${bestD.toFixed(1)} km)</span>`;
+          items.push(
+            `<li><span class="tag tag-empty">ADD ${r.action.toUpperCase()}</span> ` +
+            `<b>${r.name}</b> <span>(${r.area})</span> ${hubTag} ` +
+            `<span>now <b>${r.bikes}/${r.cap}</b> → forecast <b>${r.pred.toFixed(1)}</b></span> ${donorHtml}</li>`
+          );
         }
-        items.push(
-          `<li><span class="tag tag-empty">ADD ${r.action.toUpperCase()}</span> ` +
-          `<b>${r.name}</b> <span>(${r.area})</span> ${hubTag} ` +
-          `<span>now <b>${r.bikes}/${r.cap}</b> → forecast <b>${r.pred.toFixed(1)}</b></span> ${donorHtml}</li>`
-        );
-      }
-      for (const r of fullList.slice(0, 2)) {
-        const hubTag = r.hub ? `<span class="tag tag-hub">SKYTRAIN · ${r.skytrain} (${r.skytrain_m}m)</span>` : "";
-        items.push(
-          `<li><span class="tag tag-full">CLEAR ${r.action.toUpperCase()}</span> ` +
-          `<b>${r.name}</b> <span>(${r.area})</span> ${hubTag} ` +
-          `<span>now <b>${r.bikes}/${r.cap}</b> (${r.docks} open docks) → forecast <b>${r.pred.toFixed(1)}/${r.cap}</b></span></li>`
-        );
-      }
-      if (!items.length) {
-        items.push(`<li><span class="tag tag-ok">BALANCED</span> <span>No stations in this view are projected to breach ≤ ${thresh} bikes or docks over the next hour.</span></li>`);
-      }
+        for (const r of fullList.slice(0, 2)) {
+          const hubTag = r.hub ? `<span class="tag tag-hub">SKYTRAIN · ${r.skytrain} (${r.skytrain_m}m)</span>` : "";
+          items.push(
+            `<li><span class="tag tag-full">CLEAR ${r.action.toUpperCase()}</span> ` +
+            `<b>${r.name}</b> <span>(${r.area})</span> ${hubTag} ` +
+            `<span>now <b>${r.bikes}/${r.cap}</b> (${r.docks} open docks) → forecast <b>${r.pred.toFixed(1)}/${r.cap}</b></span></li>`
+          );
+        }
+        if (!items.length) {
+          items.push(`<li><span class="tag tag-ok">BALANCED</span> <span>None of the ${filtered.length} matching station(s) are projected to breach ≤ ${thresh} bikes or docks over the next hour.</span></li>`);
+        }
 
-      document.getElementById("recs-card").innerHTML = `
-        <div class="eyebrow" style="margin-bottom:6px;">Operational Summary &amp; Recommended Van Moves (+60 Min)</div>
-        <p>
-          Across this view (<strong>${filtered.length} stations</strong>), <strong>${emptyList.length}</strong> are projected to drop to
-          <strong>≤ ${thresh} bikes</strong> and <strong>${fullList.length}</strong> to <strong>≤ ${thresh} open docks</strong> within 60 minutes —
-          including <strong>${hubRiskN} SkyTrain-connected hubs</strong>.
-        </p>
-        <p style="font-size:13.5px;color:var(--muted);margin-bottom:0;">${wxLine}</p>
-        <ul class="action-list">${items.join("")}</ul>
-      `;
+        document.getElementById("recs-card").innerHTML = `
+          <div class="eyebrow" style="margin-bottom:6px;">Operational Summary &amp; Recommended Van Moves (+60 Min)</div>
+          <p>
+            Across this view (<strong>${filtered.length} stations</strong>), <strong>${emptyList.length}</strong> are projected to drop to
+            <strong>≤ ${thresh} bikes</strong> and <strong>${fullList.length}</strong> to <strong>≤ ${thresh} open docks</strong> within 60 minutes —
+            including <strong>${hubRiskN} SkyTrain-connected hubs</strong>.
+          </p>
+          <p style="font-size:13.5px;color:var(--muted);margin-bottom:0;">${wxLine}</p>
+          <ul class="action-list">${items.join("")}</ul>
+        `;
+      }
 
       // 2. Map (Carto Positron light / Dark Matter dark)
       if (!filtered.length) {
@@ -1273,23 +1293,33 @@
         byArea.set(s.area, cur);
       }
       const rows = [...byArea.values()]
+        .filter(r => (r.empty + r.full) > 0)
         .sort((a, b) => (a.empty + a.full) - (b.empty + b.full) || a.n - b.n)
         .slice(-12);
 
-      Plotly.react("nb-plot", [
-        { type: "bar", orientation: "h", name: "Empty Risk", y: rows.map(r => r.area), x: rows.map(r => r.empty), marker: { color: p.empty } },
-        { type: "bar", orientation: "h", name: "Full Risk", y: rows.map(r => r.area), x: rows.map(r => r.full), marker: { color: p.full } }
-      ], baseLayout(p, {
-        barmode: "stack",
-        xaxis: { title: { text: "Stations projected at risk", font: { size: 11.5, color: p.muted } }, gridcolor: p.grid, tickfont: { color: p.muted, size: 11 } },
-        yaxis: { tickfont: { color: p.ink, size: 12 }, gridcolor: "transparent" },
-        margin: { l: 138, r: 16, t: 36, b: 40 }
-      }), { responsive: true, displayModeBar: false });
+      if (!filtered.length) {
+        emptyPlot("nb-plot", "No matching stations", "Reset or broaden your filters to see neighborhood risk.");
+      } else if (!rows.length) {
+        emptyPlot("nb-plot", "No at-risk stations in this view", `All ${filtered.length} station(s) are projected to stay above ≤ ${thresh} bikes/docks.`);
+      } else {
+        Plotly.react("nb-plot", [
+          { type: "bar", orientation: "h", name: "Empty Risk", y: rows.map(r => r.area), x: rows.map(r => r.empty), marker: { color: p.empty } },
+          { type: "bar", orientation: "h", name: "Full Risk", y: rows.map(r => r.area), x: rows.map(r => r.full), marker: { color: p.full } }
+        ], baseLayout(p, {
+          barmode: "stack",
+          xaxis: { title: { text: "Stations projected at risk", font: { size: 11.5, color: p.muted } }, gridcolor: p.grid, tickfont: { color: p.muted, size: 11 } },
+          yaxis: { tickfont: { color: p.ink, size: 12 }, gridcolor: "transparent" },
+          margin: { l: 138, r: 16, t: 36, b: 40 }
+        }), { responsive: true, displayModeBar: false });
+      }
 
       // 4. Dispatch Queue Table (when searching by name/ID, show healthy matches too so lookups never look broken)
-      let tbl = (riskOnly && !query) ? filtered.filter(s => s.status === "Empty Risk" || s.status === "Full Risk") : filtered;
+      let tbl = (riskOnly && !tokens.length) ? filtered.filter(s => s.status === "Empty Risk" || s.status === "Full Risk") : filtered;
       tbl = [...tbl].sort((a, b) => b.priority - a.priority || a.bikes - b.bikes).slice(0, 60);
-      document.getElementById("dispatch-count").textContent = `SHOWING ${tbl.length} STATIONS`;
+      document.getElementById("dispatch-count").textContent =
+        tokens.length && riskOnly
+          ? `SHOWING ${tbl.length} MATCHES (INCLUDING HEALTHY)`
+          : `SHOWING ${tbl.length} STATIONS`;
       const tagClass = st => st === "Empty Risk" ? "tag-empty" : st === "Full Risk" ? "tag-full" : st === "Healthy" ? "tag-ok" : "tag-muted";
 
       document.getElementById("dispatch-tbody").innerHTML = tbl.map(s => {
@@ -1411,7 +1441,7 @@
         }), { responsive: true });
       }
 
-      // 3. Controlled Learning Curve
+      // 3. Controlled Learning Curve (full-width baseline shapes work cleanly even with 1 point)
       const lc = DATA.learning_curve || [];
       if (!lc.length) {
         emptyPlot("lc-plot", "Awaiting ≥ 3 hours of scored history", "Evaluates increasing training windows on the same unseen 2-hour holdout.");
@@ -1422,14 +1452,20 @@
           {
             type: "scatter", mode: "lines+markers", name: "Adaptive Ridge (unseen holdout)",
             x: lc.map(r => r.hours), y: lc.map(r => r.model), customdata: lc.map(r => r.n),
-            line: { color: p.accent, width: 2.8 }, marker: { size: 7 },
-            hovertemplate: "Training history: %{x:.1f} hrs (%{customdata:,} obs)<br>Holdout MAE: <b>%{y:.4f} bikes</b><extra></extra>"
-          },
-          { type: "scatter", mode: "lines", name: `Prior (${pVal.toFixed(3)})`, x: lc.map(r => r.hours), y: lc.map(() => pVal), line: { color: p.muted, width: 1.8, dash: "dash" } },
-          { type: "scatter", mode: "lines", name: `Naive (${nVal.toFixed(3)})`, x: lc.map(r => r.hours), y: lc.map(() => nVal), line: { color: p.muted2, width: 1.8, dash: "dot" } }
+            line: { color: p.accent, width: 2.8 }, marker: { size: 8 },
+            hovertemplate: "Training history: %{x:.2f} hrs (%{customdata:,} obs)<br>Holdout MAE: <b>%{y:.4f} bikes</b><extra></extra>"
+          }
         ], baseLayout(p, {
-          xaxis: { title: { text: "Hours of live training history", font: { size: 11.5, color: p.muted } }, gridcolor: p.grid, tickfont: { color: p.muted, size: 11 } },
+          xaxis: { title: { text: "Hours of live training history", font: { size: 11.5, color: p.muted } }, gridcolor: p.grid, rangemode: "tozero", tickfont: { color: p.muted, size: 11 } },
           yaxis: { title: { text: "MAE on identical unseen 2-hr holdout", font: { size: 11.5, color: p.muted } }, gridcolor: p.grid, tickfont: { color: p.muted, size: 11 } },
+          shapes: [
+            { type: "line", xref: "paper", x0: 0, x1: 1, y0: pVal, y1: pVal, line: { color: p.muted, width: 1.6, dash: "dash" } },
+            { type: "line", xref: "paper", x0: 0, x1: 1, y0: nVal, y1: nVal, line: { color: p.muted2, width: 1.6, dash: "dot" } }
+          ],
+          annotations: [
+            { xref: "paper", x: 0.99, y: pVal, xanchor: "right", yanchor: "bottom", showarrow: false, text: `Historical Prior (${pVal.toFixed(3)})`, font: { size: 10.5, color: p.muted, family: "JetBrains Mono, monospace" } },
+            { xref: "paper", x: 0.99, y: nVal, xanchor: "right", yanchor: "top", showarrow: false, text: `Naive Baseline (${nVal.toFixed(3)})`, font: { size: 10.5, color: p.muted2, family: "JetBrains Mono, monospace" } }
+          ],
           margin: { l: 54, r: 16, t: 36, b: 42 }
         }), { responsive: true });
       }
@@ -1508,16 +1544,34 @@
       renderRuns();
     }
 
-    async function loadData() {
+    async function loadData(force = false) {
       try {
         const res = await fetch(`./data/dashboard.json?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        DATA = await res.json();
+        const next = await res.json();
+        const unchanged = !force && DATA && next.meta?.exported_at === DATA.meta?.exported_at;
+        DATA = next;
+        if (unchanged) {
+          // Only refresh the live 'X min ago' badge so background polling never interrupts map pan/hover
+          const snapTs = DATA.meta?.latest_snapshot_ts;
+          const ageMin = snapTs ? Math.max(0, Math.floor((Date.now() - new Date(snapTs).getTime()) / 60000)) : null;
+          if (ageMin !== null) document.getElementById("live-status").textContent = `LIVE · ${ageMin}M AGO`;
+          return;
+        }
         populateSelectors();
         renderAll();
       } catch (err) {
         document.getElementById("live-status").textContent = `ERROR: ${err.message}`;
       }
+    }
+
+    function resetOpsFilters() {
+      document.getElementById("f-area").value = "ALL";
+      document.getElementById("f-hub").value = "ALL";
+      document.getElementById("f-thresh").value = "2";
+      document.getElementById("f-search").value = "";
+      document.getElementById("f-risk-only").checked = true;
+      renderOps();
     }
 
     // Theme toggle (Lucide Moon / Sun SVG icons matching mobi-transit-explorer)
@@ -1559,7 +1613,12 @@
       document.getElementById(id).addEventListener("change", renderOps)
     );
     document.getElementById("f-thresh").addEventListener("input", renderOps);
-    document.getElementById("f-search").addEventListener("input", renderOps);
+    let searchTimer = null;
+    document.getElementById("f-search").addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(renderOps, 120);
+    });
+    document.getElementById("reset-filters-btn").addEventListener("click", resetOpsFilters);
     ["a-scope", "a-window"].forEach(id =>
       document.getElementById(id).addEventListener("change", renderAccuracy)
     );
@@ -1568,7 +1627,7 @@
       btn.classList.remove("spinning");
       void btn.offsetWidth;
       btn.classList.add("spinning");
-      await loadData();
+      await loadData(true);
       setTimeout(() => btn.classList.remove("spinning"), 700);
     });
 
@@ -1608,9 +1667,10 @@
       if (e.target.closest("[data-tip]")) hideTip();
     });
     window.addEventListener("scroll", hideTip, { passive: true });
+    document.addEventListener("keydown", e => { if (e.key === "Escape") hideTip(); });
 
-    loadData();
-    setInterval(loadData, 60000);
+    loadData(true);
+    setInterval(() => loadData(false), 60000);
   </script>
 </body>
 </html>

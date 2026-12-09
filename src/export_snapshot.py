@@ -124,20 +124,32 @@ def build_snapshot() -> dict:
             else None
         )
 
-        # 4. Accuracy summary
+        # 4. Accuracy summary (tight <= 8 min match tolerance + clean vs all-rows transparency)
         acc_row = conn.execute(
             """
+            with matched as (
+                select *,
+                       (actual_bikes is not null and abs(extract(epoch from actual_ts - target_ts)) <= 480) as valid_match
+                from predictions
+            )
             select
-                count(*) filter (where actual_bikes is not null),
-                count(*) filter (where actual_bikes is not null and not rebalance_flag),
-                count(*) filter (where actual_bikes is not null and rebalance_flag),
-                avg(abs(served_pred - actual_bikes)) filter (where actual_bikes is not null and not rebalance_flag),
-                avg(abs(model_pred - actual_bikes)) filter (where actual_bikes is not null and not rebalance_flag),
-                avg(abs(prior_pred - actual_bikes)) filter (where actual_bikes is not null and not rebalance_flag),
-                avg(abs(naive_pred - actual_bikes)) filter (where actual_bikes is not null and not rebalance_flag),
-                sqrt(avg(power(served_pred - actual_bikes, 2)) filter (where actual_bikes is not null and not rebalance_flag)),
-                min(target_ts) filter (where actual_bikes is null)
-            from predictions
+                count(*) filter (where valid_match),
+                count(*) filter (where valid_match and not rebalance_flag),
+                count(*) filter (where valid_match and rebalance_flag),
+                avg(abs(served_pred - actual_bikes)) filter (where valid_match and not rebalance_flag),
+                avg(abs(model_pred - actual_bikes)) filter (where valid_match and not rebalance_flag),
+                avg(abs(prior_pred - actual_bikes)) filter (where valid_match and not rebalance_flag),
+                avg(abs(naive_pred - actual_bikes)) filter (where valid_match and not rebalance_flag),
+                sqrt(avg(power(served_pred - actual_bikes, 2)) filter (where valid_match and not rebalance_flag)),
+                sqrt(avg(power(model_pred - actual_bikes, 2)) filter (where valid_match and not rebalance_flag)),
+                sqrt(avg(power(prior_pred - actual_bikes, 2)) filter (where valid_match and not rebalance_flag)),
+                sqrt(avg(power(naive_pred - actual_bikes, 2)) filter (where valid_match and not rebalance_flag)),
+                avg(abs(served_pred - actual_bikes)) filter (where valid_match),
+                avg(abs(naive_pred - actual_bikes)) filter (where valid_match),
+                sqrt(avg(power(served_pred - actual_bikes, 2)) filter (where valid_match)),
+                sqrt(avg(power(naive_pred - actual_bikes, 2)) filter (where valid_match)),
+                min(target_ts) filter (where actual_bikes is null and target_ts > now() - interval '20 minutes')
+            from matched
             """
         ).fetchone()
         accuracy = {
@@ -149,23 +161,44 @@ def build_snapshot() -> dict:
             "mae_prior": _num(acc_row[5], 4),
             "mae_naive": _num(acc_row[6], 4),
             "rmse_served": _num(acc_row[7], 4),
-            "next_score_ts": _iso(acc_row[8]),
+            "rmse_model": _num(acc_row[8], 4),
+            "rmse_prior": _num(acc_row[9], 4),
+            "rmse_naive": _num(acc_row[10], 4),
+            "all_mae_served": _num(acc_row[11], 4),
+            "all_mae_naive": _num(acc_row[12], 4),
+            "all_rmse_served": _num(acc_row[13], 4),
+            "all_rmse_naive": _num(acc_row[14], 4),
+            "next_score_ts": _iso(acc_row[15]),
         }
 
-        # 5. Hourly error + precipitation context (last 72 hours)
+        # 5. Hourly error (MAE & RMSE) + observed precipitation context (last 72 hours)
         he_rows = conn.execute(
             """
+            with wx_hr as (
+                select date_trunc('hour', snapshot_ts) as hr,
+                       avg(coalesce(precip_mm, 0)) as obs_precip
+                from weather_snapshots
+                where snapshot_ts >= now() - interval '73 hours'
+                group by 1
+            )
             select
-                date_trunc('hour', target_ts) as hr,
+                date_trunc('hour', p.target_ts) as hr,
                 count(*) as n_obs,
-                avg(abs(served_pred - actual_bikes)),
-                avg(abs(prior_pred - actual_bikes)),
-                avg(abs(naive_pred - actual_bikes)),
-                avg(precip_next_hr)
-            from predictions
-            where actual_bikes is not null and not rebalance_flag
-              and target_ts >= now() - interval '72 hours'
-            group by 1
+                avg(abs(p.served_pred - p.actual_bikes)),
+                avg(abs(p.prior_pred - p.actual_bikes)),
+                avg(abs(p.naive_pred - p.actual_bikes)),
+                sqrt(avg(power(p.served_pred - p.actual_bikes, 2))),
+                sqrt(avg(power(p.prior_pred - p.actual_bikes, 2))),
+                sqrt(avg(power(p.naive_pred - p.actual_bikes, 2))),
+                coalesce(w.obs_precip, 0),
+                avg(p.precip_next_hr)
+            from predictions p
+            left join wx_hr w on w.hr = date_trunc('hour', p.target_ts)
+            where p.actual_bikes is not null
+              and not p.rebalance_flag
+              and abs(extract(epoch from p.actual_ts - p.target_ts)) <= 480
+              and p.target_ts >= now() - interval '72 hours'
+            group by 1, w.obs_precip
             order by 1 asc
             """
         ).fetchall()
@@ -176,7 +209,11 @@ def build_snapshot() -> dict:
                 "served": _num(r[2], 3),
                 "prior": _num(r[3], 3),
                 "naive": _num(r[4], 3),
-                "precip": _num(r[5], 2),
+                "rmse_served": _num(r[5], 3),
+                "rmse_prior": _num(r[6], 3),
+                "rmse_naive": _num(r[7], 3),
+                "precip": _num(r[8], 2),
+                "precip_fcst": _num(r[9], 2),
             }
             for r in he_rows
         ]
@@ -201,17 +238,22 @@ def build_snapshot() -> dict:
             for r in lc_rows
         ]
 
-        # 7. Model versions & latest learned coefficients
+        # 7. Model versions & latest learned coefficients (up to 200 versions for >= 48h self-correction view)
         m_rows = conn.execute(
             """
-            select version, trained_at, n_train, train_hours, coefs, intercept, active,
+            select version, trained_at, n_train, train_hours, coefs, coefs_raw,
+                   intercept, alpha, active, served_engine,
                    holdout_mae, holdout_prior_mae, holdout_naive_mae, note
-            from model_versions order by version desc limit 25
+            from model_versions order by version desc limit 200
             """
         ).fetchall()
         models = []
         for r in m_rows:
             coefs = r[4] if isinstance(r[4], dict) else json.loads(r[4])
+            coefs_raw = None
+            if r[5] is not None:
+                raw_obj = r[5] if isinstance(r[5], dict) else json.loads(r[5])
+                coefs_raw = {k: _num(v, 4) for k, v in raw_obj.items()}
             models.append(
                 {
                     "version": int(r[0]),
@@ -219,12 +261,15 @@ def build_snapshot() -> dict:
                     "n_train": int(r[2]),
                     "train_hours": _num(r[3], 2),
                     "coefs": {k: _num(v, 4) for k, v in coefs.items()},
-                    "intercept": _num(r[5], 4),
-                    "active": bool(r[6]),
-                    "holdout_mae": _num(r[7], 4),
-                    "holdout_prior_mae": _num(r[8], 4),
-                    "holdout_naive_mae": _num(r[9], 4),
-                    "note": r[10],
+                    "coefs_raw": coefs_raw,
+                    "intercept": _num(r[6], 4),
+                    "alpha": _num(r[7], 4),
+                    "active": bool(r[8]),
+                    "served_engine": r[9] or ("ridge" if r[8] else "prior"),
+                    "holdout_mae": _num(r[10], 4),
+                    "holdout_prior_mae": _num(r[11], 4),
+                    "holdout_naive_mae": _num(r[12], 4),
+                    "note": r[13],
                 }
             )
 
@@ -232,7 +277,7 @@ def build_snapshot() -> dict:
         run_rows = conn.execute(
             """
             select run_ts, trigger, n_stations, n_scored,
-                   mae_model, mae_prior, mae_naive, served_version, duration_s
+                   mae_model, mae_prior, mae_naive, served_version, served_engine, duration_s
             from pipeline_runs order by run_ts desc limit 30
             """
         ).fetchall()
@@ -246,7 +291,8 @@ def build_snapshot() -> dict:
                 "mae_prior": _num(r[5], 3),
                 "mae_naive": _num(r[6], 3),
                 "version": int(r[7]) if r[7] is not None else None,
-                "duration_s": _num(r[8], 1),
+                "served_engine": r[8] or ("ridge" if r[7] is not None else "prior"),
+                "duration_s": _num(r[9], 1),
             }
             for r in run_rows
         ]
@@ -329,11 +375,28 @@ def build_snapshot() -> dict:
                     [_iso(ts), _num(sp, 2), _num(np_, 1), int(act) if act is not None else None]
                 )
 
+    served_engine = (
+        runs[0]["served_engine"]
+        if runs
+        else (models[0]["served_engine"] if models else "prior")
+    )
+    served_version = (
+        runs[0]["version"]
+        if runs and runs[0]["served_engine"] == "ridge"
+        else (models[0]["version"] if models and models[0]["active"] else None)
+    )
+
     return {
         "meta": {
             "exported_at": _iso(datetime.now(timezone.utc)),
             "latest_snapshot_ts": _iso(latest_snap_ts),
             "weather": weather_latest,
+            "served_engine": served_engine,
+            "served_version": served_version,
+            "default_station_id": featured_ids[0] if featured_ids else None,
+            "n_stations": len(stations),
+            "n_hubs": sum(1 for s in stations if s["hub"]),
+            "n_skytrain": len(skytrain),
         },
         "skytrain": skytrain,
         "stations": stations,

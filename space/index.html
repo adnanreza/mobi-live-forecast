@@ -12,8 +12,9 @@
   <script>
     (function () {
       try {
+        var param = new URLSearchParams(window.location.search).get("theme");
         var saved = localStorage.getItem("mlf:theme");
-        var dark = saved === "dark" || (!saved && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        var dark = param === "dark" ? true : param === "light" ? false : (saved === "dark" || (!saved && window.matchMedia("(prefers-color-scheme: dark)").matches));
         if (dark) document.documentElement.classList.add("dark");
       } catch (e) {}
     })();
@@ -289,14 +290,17 @@
       grid-template-columns: repeat(5, minmax(0, 1fr));
       border-bottom: 1px solid var(--rule);
     }
+    .kpi-band.cols-6 {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
     .kpi-cell {
-      padding: 18px 18px 18px 0;
+      padding: 18px 16px 18px 0;
       border-right: 1px solid var(--rule-2);
     }
-    .kpi-cell:not(:first-child) { padding-left: 18px; }
+    .kpi-cell:not(:first-child) { padding-left: 16px; }
     .kpi-cell:last-child { border-right: none; padding-right: 0; }
     .kpi-val {
-      font-size: clamp(20px, 2vw, 25px);
+      font-size: clamp(19px, 1.85vw, 24px);
       font-weight: 500;
       letter-spacing: -0.02em;
       line-height: 1.2;
@@ -305,8 +309,20 @@
     }
     .kpi-val.accent { color: var(--accent); }
     .kpi-val.danger { color: var(--danger); }
-    .kpi-sub { font-size: 12.5px; color: var(--muted); line-height: 1.35; }
+    .kpi-sub { font-size: 12px; color: var(--muted); line-height: 1.35; }
+    .disclosure-line {
+      font-size: 12.5px;
+      color: var(--muted);
+      padding: 10px 0 18px;
+      line-height: 1.45;
+    }
+    .disclosure-line strong { color: var(--ink-2); font-weight: 500; }
 
+    @media (max-width: 1080px) {
+      .kpi-band.cols-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .kpi-band.cols-6 .kpi-cell { padding: 14px 14px 14px 0 !important; border-right: none; border-bottom: 1px solid var(--rule-2); }
+      .kpi-band.cols-6 .kpi-cell:not(:nth-child(3n+1)) { padding-left: 14px !important; border-left: 1px solid var(--rule-2); }
+    }
     @media (max-width: 1020px) {
       .kpi-band { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .kpi-cell { padding: 14px 14px 14px 0 !important; border-right: none; border-bottom: 1px solid var(--rule-2); }
@@ -634,7 +650,7 @@
       <h1>Where Mobi stations will run empty or full in the next hour.</h1>
       <p class="hero-deck">
         Built for <strong>Mobi rebalancing dispatchers</strong> and <strong>City of Vancouver transit-bike planners</strong>
-        deciding where to stage vans over the next 60 minutes — prioritizing 44 SkyTrain-connected hubs and updating
+        deciding where to stage vans over the next 60 minutes — prioritizing <span id="hero-hub-count">44</span> SkyTrain-connected hubs and updating
         forecasts automatically as live ridership and Vancouver weather arrive.
       </p>
     </section>
@@ -697,6 +713,7 @@
               <div>
                 <div class="eyebrow">Zone Concentration</div>
                 <h2>At-risk stations by neighborhood</h2>
+                <p class="section-note" id="nb-subtitle" style="margin-top:2px;"></p>
               </div>
             </div>
             <div class="plot-frame"><div id="nb-plot" style="height: 460px;"></div></div>
@@ -739,11 +756,18 @@
       <div id="acc-kpi-wrap"></div>
 
       <div class="filter-bar">
-        <div class="field" style="flex: 2;">
+        <div class="field" style="flex: 2.2;">
           <label class="eyebrow" for="a-scope">Inspect Predicted (+60m) vs. Actual</label>
           <select id="a-scope">
-            <option value="SYS_ALL">System average (all 262 stations)</option>
-            <option value="SYS_HUBS">SkyTrain hubs average (44 stations)</option>
+            <option value="SYS_ALL">System average (all stations)</option>
+            <option value="SYS_HUBS">SkyTrain hubs average</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="eyebrow" for="a-mode">Chart View</label>
+          <select id="a-mode">
+            <option value="LEVEL" selected>Bikes (Predicted vs. Actual)</option>
+            <option value="ABS_ERR">Absolute Error (|Pred − Actual|)</option>
           </select>
         </div>
         <div class="field">
@@ -770,21 +794,27 @@
       <section class="section">
         <div class="split-eq">
           <div>
-            <div class="section-head" style="margin-bottom: 10px;">
-              <div>
-                <div class="eyebrow">Error &amp; Weather Context</div>
-                <h2>Hourly MAE vs. baselines</h2>
-                <p class="section-note">Raw error rises during busy commutes and shifts in rain — compare the forecast line against the naive baseline.</p>
+            <div class="section-head" style="margin-bottom: 10px; min-height: 82px; align-items: flex-start;">
+              <div style="flex: 1; min-width: 0;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <div class="eyebrow">Error &amp; Weather Context</div>
+                  <select id="a-metric" aria-label="Hourly error metric" style="background:var(--paper);color:var(--ink);border:1px solid var(--rule);border-radius:4px;padding:3px 7px;font-family:'JetBrains Mono',monospace;font-size:11px;">
+                    <option value="MAE" selected>MAE</option>
+                    <option value="RMSE">RMSE</option>
+                  </select>
+                </div>
+                <h2>Hourly error vs. baselines</h2>
+                <p class="section-note">Raw error rises during busy commutes and shifts in rain — bars show observed Vancouver precipitation from Open-Meteo.</p>
               </div>
             </div>
             <div class="plot-frame"><div id="err-plot" style="height: 350px;"></div></div>
           </div>
           <div>
-            <div class="section-head" style="margin-bottom: 10px;">
+            <div class="section-head" style="margin-bottom: 10px; min-height: 82px; align-items: flex-start;">
               <div>
                 <div class="eyebrow">Controlled Self-Correction</div>
                 <h2>Learning curve on same unseen window</h2>
-                <p class="section-note">Holds the most recent unseen 2-hour window fixed while expanding live training history — isolating true learning from time of day.</p>
+                <p class="section-note">Holds the most recent unseen 2-hour window fixed while expanding strictly purged training history (target_ts &amp; actual_ts ≤ holdout start).</p>
               </div>
             </div>
             <div class="plot-frame"><div id="lc-plot" style="height: 350px;"></div></div>
@@ -795,9 +825,20 @@
       <section class="section">
         <div class="section-head" style="margin-bottom: 10px;">
           <div>
+            <div class="eyebrow">Online Self-Correction Over Time</div>
+            <h2>Holdout MAE across retrained model versions</h2>
+            <p class="section-note">Tracks how the adaptive RidgeCV model compares against the Historical Prior and Naive baseline across every 15-minute retrain on the unseen 2-hour holdout. Filled dots indicate ACTIVE serving; open dots indicate SHADOW evaluation.</p>
+          </div>
+        </div>
+        <div class="plot-frame"><div id="sc-plot" style="height: 320px;"></div></div>
+      </section>
+
+      <section class="section">
+        <div class="section-head" style="margin-bottom: 10px;">
+          <div>
             <div class="eyebrow">Model Interpretability</div>
-            <h2>Learned Ridge feature weights</h2>
-            <p class="section-note">Each bar shows how strongly a feature pushes the predicted 60-minute bike change up (blue) or down (red).</p>
+            <h2 id="weights-heading">Standardized Ridge weights (effect per 1 SD)</h2>
+            <p class="section-note" id="weights-subtitle">Features are standardized before RidgeCV fitting so bar lengths are directly comparable (bike delta per +1 standard deviation). Hover for raw-unit effects.</p>
           </div>
         </div>
         <div class="plot-frame"><div id="weights-plot" style="height: 320px;"></div></div>
@@ -808,7 +849,7 @@
           <div>
             <div class="eyebrow">Holdout Gating Log</div>
             <h2>Retrained model versions</h2>
-            <p class="section-note">Every 15-minute retrain is tested on the most recent unseen 2-hour window. The adaptive Ridge model stays in <b>Shadow</b> mode until it beats the historical prior on unseen data.</p>
+            <p class="section-note">Every 15-minute retrain compares RidgeCV, Historical Prior, and Naive persistence on the identical purged 2-hour holdout. Switching requires a ≥ 1% win on two consecutive retrains (hysteresis) so the served forecast never degrades below Naive.</p>
           </div>
         </div>
         <div class="table-wrap" style="max-height: 360px;">
@@ -816,12 +857,13 @@
             <thead>
               <tr>
                 <th><span class="tip" tabindex="0" data-tip="Sequential model version trained on expanding live history in Neon PostgreSQL.">Version</span></th>
-                <th><span class="tip" tabindex="0" data-tip="Vancouver local time when this Ridge model version finished training.">Trained (Local)</span></th>
-                <th><span class="tip" tabindex="0" data-tip="Number of clean scored station-hours (excluding rebalancing van jumps) used to fit this version.">Train Rows</span></th>
-                <th><span class="tip" tabindex="0" data-tip="Mean Absolute Error (bikes) of this Ridge model on the most recent unseen 2-hour holdout window. Lower is better.">Holdout MAE</span></th>
-                <th><span class="tip" tabindex="0" data-tip="MAE of the 4-month historical trip archive prior on that exact same unseen 2-hour window.">Prior MAE</span></th>
+                <th><span class="tip" tabindex="0" data-tip="Vancouver local time when this RidgeCV model version finished training.">Trained (Local)</span></th>
+                <th><span class="tip" tabindex="0" data-tip="Number of clean scored station-hours (excluding van jumps and >8 min offsets) used to fit this version.">Train Rows</span></th>
+                <th><span class="tip" tabindex="0" style="text-transform:none;" data-tip="L2 regularization strength selected via 4-fold TimeSeriesSplit cross-validation in RidgeCV.">α (L2)</span></th>
+                <th><span class="tip" tabindex="0" data-tip="Whole-bike Mean Absolute Error of this RidgeCV model on the purged unseen 2-hour holdout window. Lower is better.">Holdout MAE</span></th>
+                <th><span class="tip" tabindex="0" data-tip="Whole-bike MAE of the 4-month historical trip archive prior on that exact same unseen 2-hour window.">Prior MAE</span></th>
                 <th><span class="tip" tabindex="0" data-tip="MAE of simply guessing 'same number of bikes as 60 minutes ago' on that same unseen window.">Naive MAE</span></th>
-                <th><span class="tip" tabindex="0" data-tip="ACTIVE = Ridge beat the historical prior on unseen data and now serves live forecasts. SHADOW = logged for evaluation while the prior continues serving safely.">Mode</span></th>
+                <th><span class="tip" tabindex="0" data-tip="Three-way gate result: which engine served live forecasts after this retrain (Ridge ACTIVE, Prior, or Naive fallback).">Served</span></th>
                 <th>Decision Note</th>
               </tr>
             </thead>
@@ -849,7 +891,7 @@
           <div class="step-col">
             <span class="eyebrow">02 · Schedule</span>
             <h3>GitHub Actions</h3>
-            <p>Runs every 15 minutes via scheduled trigger (with manual dispatch) and an advisory DB lock.</p>
+            <p>Triggered every 15 minutes (:00/:15/:30/:45) by Cloudflare edge cron via workflow_dispatch with a Postgres advisory lock.</p>
           </div>
           <div class="step-col">
             <span class="eyebrow">03 · Warehouse</span>
@@ -858,8 +900,8 @@
           </div>
           <div class="step-col">
             <span class="eyebrow">04 · Learning</span>
-            <h3>Gated Ridge model</h3>
-            <p>Predicts 60-minute bike delta, retrains on an expanding window, and activates only when beating the prior.</p>
+            <h3>Gated RidgeCV</h3>
+            <p>Standardized RidgeCV (TimeSeriesSplit) with whole-bike rounding and 3-way holdout gating ({naive, prior, ridge}).</p>
           </div>
           <div class="step-col">
             <span class="eyebrow">05 · Serving</span>
@@ -878,19 +920,19 @@
                 <td class="mono">01</td>
                 <td><b>Mobi by Rogers GBFS v2.3</b></td>
                 <td class="mono">Live (15 min)</td>
-                <td>Real-time bikes, e-bikes, open docks, and renting/returning flags across 262 stations.</td>
+                <td>Real-time bikes, e-bikes, open docks, and renting/returning flags across <span id="arch-station-count">262</span> stations.</td>
               </tr>
               <tr>
                 <td class="mono">02</td>
                 <td><b>Open-Meteo Forecast API</b></td>
                 <td class="mono">Live + 60m forecast</td>
-                <td>Vancouver temperature, wind speed, current rain, and next-hour precipitation forecast.</td>
+                <td>Vancouver temperature, wind speed, observed precipitation, and next-hour precipitation forecast.</td>
               </tr>
               <tr>
                 <td class="mono">03</td>
                 <td><b>City of Vancouver Open Data</b></td>
                 <td class="mono">Static GIS</td>
-                <td>22 local area polygons + 22 SkyTrain stations spatially joined via Shapely (44 hubs ≤ 350 m).</td>
+                <td>22 local area polygons + <span id="arch-skytrain-count">20</span> unique SkyTrain stations (22 platform records) spatially joined via Shapely (<span id="arch-hub-count">44</span> hubs ≤ 350 m).</td>
               </tr>
               <tr>
                 <td class="mono">04</td>
@@ -932,10 +974,10 @@
           </div>
         </div>
         <ul class="method-list">
-          <li><strong>Persistence baseline &amp; Skill Score</strong>Over 60 minutes, "same as now" is hard to beat. Skill Score (<code>1 − MAE_served / MAE_naive</code>) controls for rush-hour vs. overnight swings.</li>
-          <li><strong>Controlled learning curve</strong>Raw MAE moves with traffic and rain. Scoring increasing training windows on the identical unseen 2-hour holdout isolates true model learning.</li>
-          <li><strong>Rebalancing van detection</strong>Sudden jumps of <code>|Δ| ≥ 8 bikes/hr</code> are vans moving stock, not rider demand. They are flagged, excluded from demand MAE, and counted transparently.</li>
-          <li><strong>Cron-jitter resilience</strong>Scheduled runs can start late or be skipped; predictions match the nearest actual snapshot within ±20 minutes rather than assuming rigid intervals.</li>
+          <li><strong>MAE vs. RMSE &amp; whole-bike rounding</strong>Over half of 60-minute station changes are exact 0. Rounding forecasts to whole bikes aligns squared-loss models with discrete bike counts and MAE, while RMSE highlights large misses that strand riders.</li>
+          <li><strong>Purged holdout &amp; 3-way gating</strong>Training rows are strictly purged so neither <code>target_ts</code> nor <code>actual_ts</code> overlaps the unseen 2-hour holdout. A 3-way gate (<code>naive</code> / <code>prior</code> / <code>ridge</code>) with 1% hysteresis prevents flapping or regressing below Naive.</li>
+          <li><strong>Rebalancing van detection &amp; disclosure</strong>Sudden jumps of <code>|Δ| ≥ 8 bikes/hr</code> are vans moving stock, not rider demand. They are flagged and excluded from demand MAE — and both clean and all-rows metrics are reported side by side.</li>
+          <li><strong>Strict ±8-minute match window</strong>With Cloudflare edge cron delivering a reliable 15-minute cadence, predictions only score against actual snapshots within ±8 minutes of <code>target_ts</code> so stale offsets never distort error metrics.</li>
         </ul>
       </section>
 
@@ -951,13 +993,13 @@
             <thead>
               <tr>
                 <th>Run Time (Vancouver)</th>
-                <th><span class="tip" tabindex="0" data-tip="How the GitHub Actions workflow started: workflow_dispatch (Cloudflare 15-min edge cron or manual click) or schedule (GitHub native cron).">Trigger</span></th>
-                <th><span class="tip" tabindex="0" data-tip="Active Mobi bike-share docking stations ingested from the live GBFS feed during this run (262 total across Vancouver).">Docking Stations</span></th>
-                <th><span class="tip" tabindex="0" data-tip="Number of 60-minute-old predictions matched against newly arrived actual bike counts (±20 min window).">Scored</span></th>
+                <th><span class="tip" tabindex="0" data-tip="How the GitHub Actions workflow started: workflow_dispatch (Cloudflare 15-min edge cron or manual click).">Trigger</span></th>
+                <th><span class="tip" tabindex="0" data-tip="Active Mobi bike-share docking stations ingested from the live GBFS feed during this run.">Docking Stations</span></th>
+                <th><span class="tip" tabindex="0" data-tip="Number of 60-minute-old predictions matched against newly arrived actual bike counts (±8 min window).">Scored</span></th>
                 <th><span class="tip" tabindex="0" data-tip="Mean Absolute Error (in bikes) of the live forecast served to dispatchers on this run's scored batch. Lower is better.">Served MAE</span></th>
                 <th><span class="tip" tabindex="0" data-tip="Mean Absolute Error of the naive persistence baseline ('same number of bikes as 60 minutes ago') on this same batch.">Naive MAE</span></th>
-                <th><span class="tip" tabindex="0" data-tip="Which forecast engine generated the live predictions in this run: Historical Prior (cold start) or Adaptive Ridge vN.">Engine</span></th>
-                <th><span class="tip" tabindex="0" data-tip="Total end-to-end runtime (live API ingest, scoring, Ridge retrain, and forecast write) in seconds.">Duration</span></th>
+                <th><span class="tip" tabindex="0" data-tip="Which forecast engine generated the live predictions in this run: Historical Prior, Adaptive Ridge vN, or Naive Fallback.">Engine</span></th>
+                <th><span class="tip" tabindex="0" data-tip="Total end-to-end runtime (live API ingest, scoring, RidgeCV retrain, and forecast write) in seconds.">Duration</span></th>
               </tr>
             </thead>
             <tbody id="runs-tbody"></tbody>
@@ -999,6 +1041,30 @@
     };
 
     let DATA = null;
+    let SCOPE_INITIALIZED = false;
+
+    function esc(str) {
+      return String(str ?? "").replace(/[&<>"']/g, c => (
+        { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+      ));
+    }
+
+    function fmtAlpha(a) {
+      if (a == null || Number.isNaN(Number(a))) return "—";
+      const n = Number(a);
+      return n >= 10 ? n.toFixed(1) : n >= 1 ? n.toFixed(2) : n.toFixed(3);
+    }
+
+    function fmtSignedInt(v) {
+      const n = Math.round(v);
+      return `${n > 0 ? "+" : ""}${n}`;
+    }
+
+    function engineLabel(engine, version) {
+      if (engine === "ridge") return version != null ? `Ridge v${version}` : "Ridge";
+      if (engine === "naive") return "Naive Fallback";
+      return "Historical Prior";
+    }
 
     function isDark() {
       return document.documentElement.classList.contains("dark");
@@ -1144,17 +1210,33 @@
       document.getElementById("live-status").textContent = ageMin !== null ? `LIVE · ${ageMin}M AGO` : "LIVE";
       document.getElementById("hero-as-of").textContent = snapTs ? `AS OF ${fmtLocal(snapTs).toUpperCase()}` : "AUTO-REFRESH 60S";
 
+      // Dynamic station / hub / SkyTrain counts (P2-1)
+      const nSt = meta.n_stations ?? all.length;
+      const nHub = meta.n_hubs ?? all.filter(s => s.hub).length;
+      const nSky = meta.n_skytrain ?? (DATA.skytrain || []).length;
+      const heroHubEl = document.getElementById("hero-hub-count");
+      if (heroHubEl) heroHubEl.textContent = nHub;
+      const archSt = document.getElementById("arch-station-count");
+      if (archSt) archSt.textContent = nSt;
+      const archHub = document.getElementById("arch-hub-count");
+      if (archHub) archHub.textContent = nHub;
+      const archSky = document.getElementById("arch-skytrain-count");
+      if (archSky) archSky.textContent = nSky;
+
       const totalBikes = all.reduce((a, s) => a + s.bikes, 0);
       const totalEbikes = all.reduce((a, s) => a + s.ebikes, 0);
       const emptyN = all.filter(s => s.status === "Empty Risk").length;
       const fullN = all.filter(s => s.status === "Full Risk").length;
 
-      const activeModel = (DATA.models || []).find(m => m.active);
+      const servedEngine = meta.served_engine || ((DATA.models || []).find(m => m.active) ? "ridge" : "prior");
+      const servedVer = meta.served_version ?? ((DATA.models || []).find(m => m.active)?.version ?? null);
       const cleanN = DATA.accuracy?.clean_scored || 0;
-      const engVal = activeModel ? `Ridge v${activeModel.version}` : "Historical Prior";
-      const engSub = activeModel
+      const engVal = engineLabel(servedEngine, servedVer);
+      const engSub = servedEngine === "ridge"
         ? `${cleanN.toLocaleString()} scored pairs · active`
-        : `${cleanN.toLocaleString()} scored · cold start`;
+        : servedEngine === "naive"
+          ? `${cleanN.toLocaleString()} scored · 3-way safety gate`
+          : `${cleanN.toLocaleString()} scored · 3-way gated`;
 
       const wxVal = wx ? `${wx.temp_c.toFixed(1)}°C · ${WMO[wx.code] || "Mixed"}` : "—";
       const wxSub = wx ? `Next hr ${(wx.precip_next_hr || 0).toFixed(1)} mm · wind ${Math.round(wx.wind_kmh || 0)} km/h` : "Waiting for weather";
@@ -1164,13 +1246,13 @@
         ["Vancouver Weather", wxVal, wxSub, "", "Current Vancouver conditions from Open-Meteo plus forecasted rainfall over the next 60 minutes."],
         ["Bikes Available", `${totalBikes.toLocaleString()}`, `${totalEbikes.toLocaleString()} e-bikes · ${all.length} stations`, "", "Total ready-to-ride classic bikes and e-bikes currently docked across all active Mobi bike-share stations."],
         [`60-Min Risk (≤ ${thresh})`, `${emptyN} empty · ${fullN} full`, "Projected rebalancing alerts", (emptyN + fullN) > 0 ? "danger" : "", `Bike-share docking stations projected to drop to ≤ ${thresh} bikes (empty risk) or ≤ ${thresh} open docks (full risk) in 60 minutes.`],
-        ["Active Model", engVal, engSub, "accent", "Forecast engine currently serving predictions: Historical Prior during cold start, or Adaptive Ridge (L2 linear) once it beats the prior on unseen data."]
+        ["Served Engine", engVal, engSub, "accent", "Winner of 3-way unseen holdout gating ({Naive, Historical Prior, Standardized RidgeCV}) with 1% / 2-retrain hysteresis so forecasts never degrade below Naive."]
       ];
       document.getElementById("kpi-strip").innerHTML = cells.map(([l, v, s, cls, tip]) => `
         <div class="kpi-cell">
-          <div class="eyebrow"><span class="tip" tabindex="0" data-tip="${tip}">${l}<span class="tip-icon" aria-hidden="true">?</span></span></div>
-          <div class="kpi-val ${cls}">${v}</div>
-          <div class="kpi-sub">${s}</div>
+          <div class="eyebrow"><span class="tip" tabindex="0" data-tip="${esc(tip)}">${esc(l)}<span class="tip-icon" aria-hidden="true">?</span></span></div>
+          <div class="kpi-val ${cls}">${esc(v)}</div>
+          <div class="kpi-sub">${esc(s)}</div>
         </div>`).join("");
     }
 
@@ -1207,7 +1289,7 @@
 
       const wx = DATA.meta?.weather;
       const wxLine = wx
-        ? `Weather: <strong>${wx.temp_c.toFixed(1)}°C (${WMO[wx.code] || "Mixed"})</strong> with <strong>${(wx.precip_next_hr || 0).toFixed(1)} mm</strong> forecast over the next hour — ` +
+        ? `Weather: <strong>${wx.temp_c.toFixed(1)}°C (${esc(WMO[wx.code] || "Mixed")})</strong> with <strong>${(wx.precip_next_hr || 0).toFixed(1)} mm</strong> forecast over the next hour — ` +
           ((wx.precip_next_hr || 0) >= 0.5 ? "expect softer ridership and slower dock turnover." : "dry/light conditions, expect normal commuter turnover.")
         : "";
 
@@ -1220,14 +1302,14 @@
           <div class="eyebrow" style="margin-bottom:6px;">No Matching Stations</div>
           <p style="margin-bottom:0;">
             Zero stations match your current filters
-            ${area !== "ALL" ? `(neighborhood: <strong>${area}</strong>)` : ""}
+            ${area !== "ALL" ? `(neighborhood: <strong>${esc(area)}</strong>)` : ""}
             ${hub !== "ALL" ? `(transit filter active)` : ""}
-            ${tokens.length ? `(search: <strong>${query.replace(/[<>&"]/g, "")}</strong>)` : ""}${rescueBtn}
+            ${tokens.length ? `(search: <strong>${esc(query)}</strong>)` : ""}${rescueBtn}
           </p>`;
       } else {
         const items = [];
         for (const r of emptyList.slice(0, 4)) {
-          const hubTag = r.hub ? `<span class="tag tag-hub">SKYTRAIN · ${r.skytrain} (${r.skytrain_m}m)</span>` : "";
+          const hubTag = r.hub ? `<span class="tag tag-hub">SKYTRAIN · ${esc(r.skytrain)} (${r.skytrain_m}m)</span>` : "";
           let donorHtml = "";
           if (surplusPool.length) {
             let best = null, bestD = Infinity;
@@ -1235,20 +1317,20 @@
               const km = haversineKm(r.lat, r.lon, d.lat, d.lon);
               if (km < bestD) { bestD = km; best = d; }
             }
-            if (best) donorHtml = `<span>&larr; source from <b>${best.name}</b> (${best.bikes}/${best.cap}, ${bestD.toFixed(1)} km)</span>`;
+            if (best) donorHtml = `<span>&larr; source from <b>${esc(best.name)}</b> (${best.bikes}/${best.cap}, ${bestD.toFixed(1)} km)</span>`;
           }
           items.push(
-            `<li><span class="tag tag-empty">ADD ${r.action.toUpperCase()}</span> ` +
-            `<b>${r.name}</b> <span>(${r.area})</span> ${hubTag} ` +
-            `<span>now <b>${r.bikes}/${r.cap}</b> → forecast <b>${r.pred.toFixed(1)}</b></span> ${donorHtml}</li>`
+            `<li><span class="tag tag-empty">ADD ${esc(r.action.toUpperCase())}</span> ` +
+            `<b>${esc(r.name)}</b> <span>(${esc(r.area)})</span> ${hubTag} ` +
+            `<span>now <b>${r.bikes}/${r.cap}</b> → forecast <b>${Math.round(r.pred)}</b></span> ${donorHtml}</li>`
           );
         }
         for (const r of fullList.slice(0, 2)) {
-          const hubTag = r.hub ? `<span class="tag tag-hub">SKYTRAIN · ${r.skytrain} (${r.skytrain_m}m)</span>` : "";
+          const hubTag = r.hub ? `<span class="tag tag-hub">SKYTRAIN · ${esc(r.skytrain)} (${r.skytrain_m}m)</span>` : "";
           items.push(
-            `<li><span class="tag tag-full">CLEAR ${r.action.toUpperCase()}</span> ` +
-            `<b>${r.name}</b> <span>(${r.area})</span> ${hubTag} ` +
-            `<span>now <b>${r.bikes}/${r.cap}</b> (${r.docks} open docks) → forecast <b>${r.pred.toFixed(1)}/${r.cap}</b></span></li>`
+            `<li><span class="tag tag-full">CLEAR ${esc(r.action.toUpperCase())}</span> ` +
+            `<b>${esc(r.name)}</b> <span>(${esc(r.area)})</span> ${hubTag} ` +
+            `<span>now <b>${r.bikes}/${r.cap}</b> (${r.docks} open docks) → forecast <b>${Math.round(r.pred)}/${r.cap}</b></span></li>`
           );
         }
         if (!items.length) {
@@ -1298,7 +1380,7 @@
               x.name, x.area, x.skytrain || "—", x.skytrain_m ?? 0,
               x.bikes, x.ebikes, x.cap, Math.round((x.bikes / x.cap) * 100),
               x.prior_net != null ? `${x.prior_net >= 0 ? "+" : ""}${x.prior_net.toFixed(2)}` : "0.00",
-              x.pred.toFixed(1), x.action
+              Math.round(x.pred), x.action
             ]),
             hovertemplate:
               "<b>%{customdata[0]}</b><br>" +
@@ -1327,10 +1409,19 @@
         if (s.status === "Full Risk") cur.full += 1;
         byArea.set(s.area, cur);
       }
-      const rows = [...byArea.values()]
+      const allAreas = [...byArea.values()];
+      const zeroRiskAreas = allAreas.filter(r => (r.empty + r.full) === 0).length;
+      const rows = allAreas
         .filter(r => (r.empty + r.full) > 0)
         .sort((a, b) => (a.empty + a.full) - (b.empty + b.full) || a.n - b.n)
         .slice(-12);
+
+      const nbSub = document.getElementById("nb-subtitle");
+      if (nbSub) {
+        nbSub.textContent = filtered.length
+          ? `${rows.length} area(s) with projected risk · ${zeroRiskAreas} area(s) currently at zero risk`
+          : "";
+      }
 
       if (!filtered.length) {
         emptyPlot("nb-plot", "No matching stations", "Reset or broaden your filters to see neighborhood risk.");
@@ -1360,17 +1451,18 @@
       document.getElementById("dispatch-tbody").innerHTML = tbl.map(s => {
         const fillPct = Math.round((s.bikes / s.cap) * 100);
         const pNet = s.prior_net != null ? `${s.prior_net >= 0 ? "+" : ""}${s.prior_net.toFixed(2)}` : "—";
+        const deltaInt = Math.round(s.delta);
         return `
         <tr>
-          <td><span class="tag ${tagClass(s.status)}">${s.status.toUpperCase()}</span></td>
-          <td style="white-space:nowrap;"><b>${s.action}</b></td>
-          <td><span class="mono" style="font-size:12px;color:var(--muted);">${s.id}</span> · <b>${s.name}</b></td>
-          <td>${s.area}</td>
-          <td>${s.hub ? `<span class="tag tag-hub">${s.skytrain} · ${s.skytrain_m}m</span>` : "—"}</td>
+          <td><span class="tag ${tagClass(s.status)}">${esc(s.status.toUpperCase())}</span></td>
+          <td style="white-space:nowrap;"><b>${esc(s.action)}</b></td>
+          <td><span class="mono" style="font-size:12px;color:var(--muted);">${esc(s.id)}</span> · <b>${esc(s.name)}</b></td>
+          <td>${esc(s.area)}</td>
+          <td>${s.hub ? `<span class="tag tag-hub">${esc(s.skytrain)} · ${s.skytrain_m}m</span>` : "—"}</td>
           <td style="white-space:nowrap;">${s.bikes}/${s.cap} <span class="mono" style="color:var(--muted);font-size:11.5px;">(${fillPct}%)</span></td>
           <td class="mono" style="white-space:nowrap;color:var(--muted);">${pNet}</td>
-          <td style="white-space:nowrap;"><b>${s.pred.toFixed(1)}</b></td>
-          <td style="white-space:nowrap;color:${s.delta < -0.5 ? p.empty : s.delta > 0.5 ? p.accent : p.muted};font-weight:500;">${s.delta >= 0 ? "+" : ""}${s.delta.toFixed(1)}</td>
+          <td style="white-space:nowrap;"><b>${Math.round(s.pred)}</b></td>
+          <td style="white-space:nowrap;color:${deltaInt < 0 ? p.empty : deltaInt > 0 ? p.accent : p.muted};font-weight:500;">${fmtSignedInt(deltaInt)}</td>
         </tr>`;
       }).join("") || `<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:18px;">No stations match the current filters.</td></tr>`;
     }
@@ -1380,115 +1472,182 @@
       const p = themePalette();
       const acc = DATA.accuracy || {};
       const models = DATA.models || [];
+      const meta = DATA.meta || {};
       const wrap = document.getElementById("acc-kpi-wrap");
 
       if (!acc.clean_scored) {
         wrap.innerHTML = `
           <div class="notice">
             <strong>Warming up (Cold Start):</strong> Live 60-minute-ahead predictions are running every 15 minutes via GitHub Actions.
-            The first forecasts will be scored against real arrivals at <strong>${fmtLocal(acc.next_score_ts)}</strong>.
-            Until enough scored data accumulates and the adaptive Ridge model beats the historical prior on an unseen 2-hour holdout,
+            The first forecasts will be scored against real arrivals at <strong>${esc(fmtLocal(acc.next_score_ts))}</strong>.
+            Until enough scored data accumulates and the adaptive RidgeCV model wins the 3-way holdout gate,
             the historical prior safely serves live forecasts.
           </div>`;
       } else {
-        const skill = acc.mae_naive > 0 ? (1 - acc.mae_served / acc.mae_naive) * 100 : 0;
+        const maeSkill = acc.mae_naive > 0 ? (1 - acc.mae_served / acc.mae_naive) * 100 : 0;
+        const rmseSkill = acc.rmse_naive > 0 ? (1 - acc.rmse_served / acc.rmse_naive) * 100 : 0;
+        const latestM = models[0] || null;
+        const servedEng = engineLabel(meta.served_engine || "prior", meta.served_version);
+        const ridgeHoldVal = latestM && latestM.holdout_mae != null ? latestM.holdout_mae.toFixed(3) : "—";
+        const ridgeHoldSub = latestM
+          ? `${latestM.active ? "Active" : "Shadow"} · v${latestM.version}${latestM.alpha != null ? ` · α=${fmtAlpha(latestM.alpha)}` : ""}`
+          : "Awaiting first retrain";
+
         const cells = [
-          ["Served MAE", `${acc.mae_served.toFixed(3)}`, `${acc.clean_scored.toLocaleString()} clean station-hours`, "accent", "Mean Absolute Error (in bikes) of the live 60-minute forecast served to dispatchers — lower is better."],
-          ["Naive Baseline", `${acc.mae_naive.toFixed(3)}`, "Persistence ('same as now')", "", "Error of simply guessing 'same number of bikes as 60 minutes ago'. Surprisingly tough to beat over short horizons."],
-          ["Historical Prior", `${acc.mae_prior.toFixed(3)}`, "4 months of Mobi trip logs", "", "Error of predicting each station using its average hourly net flow from 4 months of Mobi trip archives."],
-          ["Skill vs. Naive", `${skill >= 0 ? "+" : ""}${skill.toFixed(1)}%`, "1 − MAE_served / MAE_naive", skill >= 0 ? "accent" : "danger", "Percentage improvement over the naive baseline (positive = better than naive). Controls for busy rush hours vs. quiet overnight periods."],
-          ["Van Jumps Flagged", `${acc.rebalance_events.toLocaleString()}`, `|Δ| ≥ 8 bikes/hr · ${models.length} retrains`, "", "Sudden jumps of ≥ 8 bikes in an hour indicate Mobi rebalancing vans unloading stock rather than rider demand; excluded from demand MAE and counted here."]
+          ["Served MAE", `${acc.mae_served.toFixed(3)}`, `${servedEng} · ${acc.clean_scored.toLocaleString()} clean`, "accent", "Mean Absolute Error (in whole bikes) of the live 60-minute forecast served to dispatchers — lower is better."],
+          ["Naive Baseline", `${acc.mae_naive.toFixed(3)}`, "Persistence ('same as now')", "", "Error of simply guessing 'same number of bikes as 60 minutes ago'. Over 53% of hourly station deltas are exact 0, making persistence tough to beat on MAE."],
+          ["MAE Skill", `${maeSkill >= 0 ? "+" : ""}${maeSkill.toFixed(1)}%`, "1 − MAE_served / MAE_naive", maeSkill >= 0 ? "accent" : "danger", "Percentage MAE improvement over naive persistence (positive = better). Whole-bike rounding aligns predictions with discrete bike counts."],
+          ["RMSE Skill", `${rmseSkill >= 0 ? "+" : ""}${rmseSkill.toFixed(1)}%`, `RMSE ${acc.rmse_served != null ? acc.rmse_served.toFixed(3) : "—"} vs ${acc.rmse_naive != null ? acc.rmse_naive.toFixed(3) : "—"}`, rmseSkill >= 0 ? "accent" : "danger", "MAE rewards getting the exact bike count; RMSE penalizes big misses (the ones that strand riders)."],
+          ["Ridge Holdout", ridgeHoldVal, ridgeHoldSub, latestM?.active ? "accent" : "", "Latest RidgeCV model's MAE on the purged unseen 2-hour holdout window. Evaluated independently in shadow mode until it beats the incumbent by ≥1% twice."],
+          ["Van Jumps", `${acc.rebalance_events.toLocaleString()}`, `|Δ| ≥ 8 bikes/hr · ${models.length} retrains`, "", "Sudden jumps of ≥ 8 bikes in an hour indicate Mobi rebalancing vans moving stock rather than rider demand; excluded from demand MAE and disclosed below."]
         ];
-        wrap.innerHTML = `<section class="kpi-band" style="margin-bottom:22px;border-top:1px solid var(--rule);">${cells.map(([l, v, s, cls, tip]) => `
+        const allLine = acc.all_mae_served != null
+          ? `<div class="disclosure-line">
+              <strong>Van-jump disclosure:</strong> ${acc.rebalance_events.toLocaleString()} van jumps (|Δ| ≥ 8 bikes/hr) are excluded from rider-demand error above.
+              Including all <strong>${acc.total_scored.toLocaleString()}</strong> matched rows (±8 min window), Served MAE is <strong>${acc.all_mae_served.toFixed(3)}</strong> (Naive ${acc.all_mae_naive.toFixed(3)})
+              and Served RMSE is <strong>${acc.all_rmse_served.toFixed(3)}</strong> (Naive ${acc.all_rmse_naive.toFixed(3)}).
+            </div>`
+          : "";
+        wrap.innerHTML = `<section class="kpi-band cols-6" style="border-top:1px solid var(--rule);">${cells.map(([l, v, s, cls, tip]) => `
           <div class="kpi-cell">
-            <div class="eyebrow"><span class="tip" tabindex="0" data-tip="${tip}">${l}<span class="tip-icon" aria-hidden="true">?</span></span></div>
-            <div class="kpi-val ${cls}">${v}</div>
-            <div class="kpi-sub">${s}</div>
-          </div>`).join("")}</section>`;
+            <div class="eyebrow"><span class="tip" tabindex="0" data-tip="${esc(tip)}">${esc(l)}<span class="tip-icon" aria-hidden="true">?</span></span></div>
+            <div class="kpi-val ${cls}">${esc(v)}</div>
+            <div class="kpi-sub">${esc(s)}</div>
+          </div>`).join("")}</section>${allLine}`;
       }
 
       const scope = document.getElementById("a-scope").value;
+      const mode = document.getElementById("a-mode").value;
       const win = document.getElementById("a-window").value;
+      const metric = document.getElementById("a-metric").value;
       const cutoffMs = win === "ALL" ? 0 : Date.now() - parseInt(win, 10) * 3600 * 1000;
 
-      // 1. Predicted vs Actual
+      // 1. Predicted vs Actual (or Absolute Error over time)
       const traces = [];
       let label = "";
+      const upcomingCutoffMs = Date.now() - 15 * 60 * 1000; // exclude ancient unscorable orphans from upcoming dashed line
       if (scope === "SYS_ALL" || scope === "SYS_HUBS") {
         const isHub = scope === "SYS_HUBS";
         const snaps = (DATA.series?.system?.snaps || []).filter(r => new Date(r[0]).getTime() >= cutoffMs);
         const preds = (DATA.series?.system?.preds || []).filter(r => new Date(r[0]).getTime() >= cutoffMs);
         const scored = preds.filter(r => r[7] > 0);
-        const upcoming = preds.filter(r => r[7] === 0);
+        const upcoming = preds.filter(r => r[7] === 0 && new Date(r[0]).getTime() >= upcomingCutoffMs);
 
-        if (snaps.length) traces.push({ type: "scatter", mode: "lines+markers", name: "Observed actual", x: snaps.map(r => toLocalIso(r[0])), y: snaps.map(r => isHub ? r[2] : r[1]), line: { color: p.ink, width: 2.2 }, marker: { size: 4 } });
-        if (scored.length) {
-          traces.push({ type: "scatter", mode: "lines+markers", name: "Served forecast (made 60m earlier)", x: scored.map(r => toLocalIso(r[0])), y: scored.map(r => isHub ? r[5] : r[2]), line: { color: p.accent, width: 2.4 }, marker: { size: 5 } });
-          traces.push({ type: "scatter", mode: "lines", name: "Naive baseline", x: scored.map(r => toLocalIso(r[0])), y: scored.map(r => isHub ? r[6] : r[3]), line: { color: p.muted2, width: 1.6, dash: "dot" } });
+        if (mode === "ABS_ERR") {
+          if (scored.length) {
+            traces.push({
+              type: "scatter", mode: "lines+markers", name: "Served |Pred − Actual|",
+              x: scored.map(r => toLocalIso(r[0])),
+              y: scored.map(r => Math.abs((isHub ? r[5] : r[2]) - (isHub ? r[4] : r[1]))),
+              line: { color: p.accent, width: 2.4 }, marker: { size: 5 }
+            });
+            traces.push({
+              type: "scatter", mode: "lines", name: "Naive |Pred − Actual|",
+              x: scored.map(r => toLocalIso(r[0])),
+              y: scored.map(r => Math.abs((isHub ? r[6] : r[3]) - (isHub ? r[4] : r[1]))),
+              line: { color: p.muted2, width: 1.6, dash: "dot" }
+            });
+          }
+        } else {
+          if (snaps.length) traces.push({ type: "scatter", mode: "lines+markers", name: "Observed actual", x: snaps.map(r => toLocalIso(r[0])), y: snaps.map(r => isHub ? r[2] : r[1]), line: { color: p.ink, width: 2.2 }, marker: { size: 4 } });
+          if (scored.length) {
+            traces.push({ type: "scatter", mode: "lines+markers", name: "Served forecast (made 60m earlier)", x: scored.map(r => toLocalIso(r[0])), y: scored.map(r => isHub ? r[5] : r[2]), line: { color: p.accent, width: 2.4 }, marker: { size: 5 } });
+            traces.push({ type: "scatter", mode: "lines", name: "Naive baseline", x: scored.map(r => toLocalIso(r[0])), y: scored.map(r => isHub ? r[6] : r[3]), line: { color: p.muted2, width: 1.6, dash: "dot" } });
+          }
+          if (upcoming.length) traces.push({ type: "scatter", mode: "lines+markers", name: "Upcoming +60m forecast", x: upcoming.map(r => toLocalIso(r[0])), y: upcoming.map(r => isHub ? r[5] : r[2]), line: { color: p.accent, width: 1.8, dash: "dash" }, marker: { size: 6, symbol: "diamond-open" } });
         }
-        if (upcoming.length) traces.push({ type: "scatter", mode: "lines+markers", name: "Upcoming +60m forecast", x: upcoming.map(r => toLocalIso(r[0])), y: upcoming.map(r => isHub ? r[5] : r[2]), line: { color: p.accent, width: 1.8, dash: "dash" }, marker: { size: 6, symbol: "diamond-open" } });
-        label = isHub ? "SkyTrain hubs average (44 stations)" : "System average (all 262 stations)";
+        const nSt = meta.n_stations ?? (DATA.stations || []).length;
+        const nHub = meta.n_hubs ?? (DATA.stations || []).filter(s => s.hub).length;
+        label = isHub ? `SkyTrain hubs average (${nHub} stations)` : `System average (all ${nSt} stations)`;
       } else {
         const stObj = DATA.series?.by_station?.[scope];
         const stMeta = (DATA.stations || []).find(s => s.id === scope);
         const snaps = (stObj?.snaps || []).filter(r => new Date(r[0]).getTime() >= cutoffMs);
         const preds = (stObj?.preds || []).filter(r => new Date(r[0]).getTime() >= cutoffMs);
         const scored = preds.filter(r => r[3] !== null);
-        const upcoming = preds.filter(r => r[3] === null);
+        const upcoming = preds.filter(r => r[3] === null && new Date(r[0]).getTime() >= upcomingCutoffMs);
 
-        if (snaps.length) traces.push({ type: "scatter", mode: "lines+markers", name: "Observed actual", x: snaps.map(r => toLocalIso(r[0])), y: snaps.map(r => r[1]), line: { color: p.ink, width: 2.2 }, marker: { size: 4 } });
-        if (scored.length) {
-          traces.push({ type: "scatter", mode: "lines+markers", name: "Served forecast (made 60m earlier)", x: scored.map(r => toLocalIso(r[0])), y: scored.map(r => r[1]), line: { color: p.accent, width: 2.4 }, marker: { size: 5 } });
-          traces.push({ type: "scatter", mode: "lines", name: "Naive baseline", x: scored.map(r => toLocalIso(r[0])), y: scored.map(r => r[2]), line: { color: p.muted2, width: 1.6, dash: "dot" } });
+        if (mode === "ABS_ERR") {
+          if (scored.length) {
+            traces.push({
+              type: "scatter", mode: "lines+markers", name: "Served |Pred − Actual|",
+              x: scored.map(r => toLocalIso(r[0])),
+              y: scored.map(r => Math.abs(r[1] - r[3])),
+              line: { color: p.accent, width: 2.4 }, marker: { size: 5 }
+            });
+            traces.push({
+              type: "scatter", mode: "lines", name: "Naive |Pred − Actual|",
+              x: scored.map(r => toLocalIso(r[0])),
+              y: scored.map(r => Math.abs(r[2] - r[3])),
+              line: { color: p.muted2, width: 1.6, dash: "dot" }
+            });
+          }
+        } else {
+          if (snaps.length) traces.push({ type: "scatter", mode: "lines+markers", name: "Observed actual", x: snaps.map(r => toLocalIso(r[0])), y: snaps.map(r => r[1]), line: { color: p.ink, width: 2.2 }, marker: { size: 4 } });
+          if (scored.length) {
+            traces.push({ type: "scatter", mode: "lines+markers", name: "Served forecast (made 60m earlier)", x: scored.map(r => toLocalIso(r[0])), y: scored.map(r => r[1]), line: { color: p.accent, width: 2.4 }, marker: { size: 5 } });
+            traces.push({ type: "scatter", mode: "lines", name: "Naive baseline", x: scored.map(r => toLocalIso(r[0])), y: scored.map(r => r[2]), line: { color: p.muted2, width: 1.6, dash: "dot" } });
+          }
+          if (upcoming.length) traces.push({ type: "scatter", mode: "lines+markers", name: "Upcoming +60m forecast", x: upcoming.map(r => toLocalIso(r[0])), y: upcoming.map(r => r[1]), line: { color: p.accent, width: 1.8, dash: "dash" }, marker: { size: 6, symbol: "diamond-open" } });
         }
-        if (upcoming.length) traces.push({ type: "scatter", mode: "lines+markers", name: "Upcoming +60m forecast", x: upcoming.map(r => toLocalIso(r[0])), y: upcoming.map(r => r[1]), line: { color: p.accent, width: 1.8, dash: "dash" }, marker: { size: 6, symbol: "diamond-open" } });
-        label = stMeta ? `${stMeta.id} · ${stMeta.name}` : scope;
+        label = stMeta ? `${stMeta.id} · ${stMeta.name}${stMeta.hub ? " (SkyTrain Hub)" : ""}` : scope;
       }
-      document.getElementById("pva-heading").textContent = `Predicted (+60m) vs. observed bikes — ${label}`;
+      document.getElementById("pva-heading").textContent = mode === "ABS_ERR"
+        ? `Absolute forecast error (|Pred − Actual|) — ${label}`
+        : `Predicted (+60m) vs. observed bikes — ${label}`;
 
       if (!traces.length) {
-        emptyPlot("pva-plot", "Waiting for observations", "No snapshots in the selected time window yet.");
+        emptyPlot("pva-plot", "Waiting for observations", "No scored observations in the selected time window yet.");
       } else {
         Plotly.react("pva-plot", traces, baseLayout(p, {
           xaxis: { title: { text: "Vancouver local time", font: { size: 11.5, color: p.muted } }, gridcolor: p.grid, tickfont: { color: p.muted, size: 11 } },
-          yaxis: { title: { text: "Bikes available", font: { size: 11.5, color: p.muted } }, gridcolor: p.grid, tickfont: { color: p.muted, size: 11 } },
+          yaxis: { title: { text: mode === "ABS_ERR" ? "Absolute error (bikes)" : "Bikes available", font: { size: 11.5, color: p.muted } }, gridcolor: p.grid, rangemode: mode === "ABS_ERR" ? "tozero" : "normal", tickfont: { color: p.muted, size: 11 } },
           hovermode: "x unified",
           margin: { l: 48, r: 16, t: 36, b: 42 }
         }), { responsive: true });
       }
 
-      // 2. Hourly MAE + Rain
+      // 2. Hourly MAE/RMSE + Observed Rain
       const he = (DATA.hourly_errors || []).filter(r => new Date(r.t).getTime() >= cutoffMs);
       if (!he.length) {
         emptyPlot("err-plot", "Awaiting first scored hour", "Populates automatically once the first 60-minute predictions are scored.");
       } else {
         const xs = he.map(r => toLocalIso(r.t));
-        Plotly.react("err-plot", [
-          { type: "bar", name: "Rain (mm/hr)", x: xs, y: he.map(r => r.precip || 0), yaxis: "y2", marker: { color: p.rain } },
-          { type: "scatter", mode: "lines+markers", name: "Naive baseline", x: xs, y: he.map(r => r.naive), line: { color: p.muted2, width: 1.8, dash: "dot" } },
-          { type: "scatter", mode: "lines+markers", name: "Historical prior", x: xs, y: he.map(r => r.prior), line: { color: p.muted, width: 1.8, dash: "dash" } },
-          { type: "scatter", mode: "lines+markers", name: "Served forecast", x: xs, y: he.map(r => r.served), line: { color: p.accent, width: 2.8 } }
-        ], baseLayout(p, {
-          yaxis: { title: { text: "MAE (bikes)", font: { size: 11.5, color: p.muted } }, gridcolor: p.grid, rangemode: "tozero", tickfont: { color: p.muted, size: 11 } },
-          yaxis2: { title: { text: "Rain (mm/hr)", font: { size: 11.5, color: p.muted } }, overlaying: "y", side: "right", showgrid: false, rangemode: "tozero", tickfont: { color: p.muted, size: 11 } },
+        const useRmse = metric === "RMSE";
+        const errTraces = [
+          { type: "bar", name: "Observed rain (mm/hr)", x: xs, y: he.map(r => r.precip || 0), yaxis: "y2", marker: { color: p.rain } },
+          { type: "scatter", mode: "lines+markers", name: "Naive baseline", x: xs, y: he.map(r => useRmse ? r.rmse_naive : r.naive), line: { color: p.muted2, width: 1.8, dash: "dot" } },
+          { type: "scatter", mode: "lines+markers", name: "Historical prior", x: xs, y: he.map(r => useRmse ? r.rmse_prior : r.prior), line: { color: p.muted, width: 1.8, dash: "dash" } },
+          { type: "scatter", mode: "lines+markers", name: "Served forecast", x: xs, y: he.map(r => useRmse ? r.rmse_served : r.served), line: { color: p.accent, width: 2.8 } }
+        ];
+        if (he.some(r => (r.precip_fcst || 0) > 0)) {
+          errTraces.splice(1, 0, {
+            type: "scatter", mode: "lines", name: "Forecast rain (60m prior)",
+            x: xs, y: he.map(r => r.precip_fcst || 0), yaxis: "y2",
+            line: { color: p.accent, width: 1.2, dash: "dot" }, opacity: 0.6
+          });
+        }
+        Plotly.react("err-plot", errTraces, baseLayout(p, {
+          yaxis: { title: { text: `${metric} (bikes)`, font: { size: 11.5, color: p.muted } }, gridcolor: p.grid, rangemode: "tozero", tickfont: { color: p.muted, size: 11 } },
+          yaxis2: { title: { text: "Observed rain (mm/hr)", font: { size: 11.5, color: p.muted } }, overlaying: "y", side: "right", showgrid: false, rangemode: "tozero", tickfont: { color: p.muted, size: 11 } },
           hovermode: "x unified",
-          margin: { l: 48, r: 48, t: 36, b: 38 }
+          margin: { l: 48, r: 52, t: 36, b: 38 }
         }), { responsive: true });
       }
 
       // 3. Controlled Learning Curve (full-width baseline shapes work cleanly even with 1 point)
       const lc = DATA.learning_curve || [];
       if (!lc.length) {
-        emptyPlot("lc-plot", "Awaiting ≥ 3 hours of scored history", "Evaluates increasing training windows on the same unseen 2-hour holdout.");
+        emptyPlot("lc-plot", "Awaiting ≥ 3 hours of scored history", "Evaluates increasing purged training windows on the same unseen 2-hour holdout.");
       } else {
         const pVal = lc[lc.length - 1].prior;
         const nVal = lc[lc.length - 1].naive;
         Plotly.react("lc-plot", [
           {
-            type: "scatter", mode: "lines+markers", name: "Adaptive Ridge (unseen holdout)",
+            type: "scatter", mode: "lines+markers", name: "Adaptive RidgeCV (unseen holdout)",
             x: lc.map(r => r.hours), y: lc.map(r => r.model), customdata: lc.map(r => r.n),
             line: { color: p.accent, width: 2.8 }, marker: { size: 8 },
-            hovertemplate: "Training history: %{x:.2f} hrs (%{customdata:,} obs)<br>Holdout MAE: <b>%{y:.4f} bikes</b><extra></extra>"
+            hovertemplate: "Purged training history: %{x:.2f} hrs (%{customdata:,} obs)<br>Holdout MAE: <b>%{y:.4f} bikes</b><extra></extra>"
           }
         ], baseLayout(p, {
           xaxis: { title: { text: "Hours of live training history", font: { size: 11.5, color: p.muted } }, gridcolor: p.grid, rangemode: "tozero", tickfont: { color: p.muted, size: 11 } },
@@ -1505,51 +1664,121 @@
         }), { responsive: true });
       }
 
-      // 4. Feature Weights & Models Table
+      // 4. Self-Correction Over Time (Holdout MAE across retrained model versions)
+      const histModels = [...models]
+        .filter(m => m.holdout_mae != null)
+        .reverse();
+      if (!histModels.length) {
+        emptyPlot("sc-plot", "Awaiting holdout evaluations", "Plots holdout MAE across every 15-minute retrain once ≥ 3 hours of data accumulate.");
+      } else {
+        const mx = histModels.map(m => toLocalIso(m.trained_at));
+        const activeM = histModels.filter(m => m.active);
+        const shadowM = histModels.filter(m => !m.active);
+        const scTraces = [
+          {
+            type: "scatter", mode: "lines", name: "Naive holdout MAE",
+            x: mx, y: histModels.map(m => m.holdout_naive_mae),
+            line: { color: p.muted2, width: 1.6, dash: "dot" }
+          },
+          {
+            type: "scatter", mode: "lines", name: "Historical Prior holdout MAE",
+            x: mx, y: histModels.map(m => m.holdout_prior_mae),
+            line: { color: p.muted, width: 1.8, dash: "dash" }
+          },
+          {
+            type: "scatter", mode: "lines", name: "RidgeCV holdout MAE",
+            x: mx, y: histModels.map(m => m.holdout_mae),
+            line: { color: p.accent, width: 2.4 },
+            hoverinfo: "skip"
+          }
+        ];
+        if (shadowM.length) {
+          scTraces.push({
+            type: "scatter", mode: "markers", name: "Ridge (SHADOW)",
+            x: shadowM.map(m => toLocalIso(m.trained_at)),
+            y: shadowM.map(m => m.holdout_mae),
+            customdata: shadowM.map(m => [m.version, m.n_train, fmtAlpha(m.alpha), (m.served_engine || "prior").toUpperCase()]),
+            marker: { size: 8, color: p.paper, line: { color: p.accent, width: 2 } },
+            hovertemplate: "<b>v%{customdata[0]} (SHADOW)</b><br>Ridge MAE: %{y:.3f} bikes<br>n=%{customdata[1]:,} · α=%{customdata[2]} · Served: %{customdata[3]}<extra></extra>"
+          });
+        }
+        if (activeM.length) {
+          scTraces.push({
+            type: "scatter", mode: "markers", name: "Ridge (ACTIVE)",
+            x: activeM.map(m => toLocalIso(m.trained_at)),
+            y: activeM.map(m => m.holdout_mae),
+            customdata: activeM.map(m => [m.version, m.n_train, fmtAlpha(m.alpha)]),
+            marker: { size: 9, color: p.accent, line: { color: p.ink, width: 1 } },
+            hovertemplate: "<b>v%{customdata[0]} (ACTIVE)</b><br>Ridge MAE: %{y:.3f} bikes<br>n=%{customdata[1]:,} · α=%{customdata[2]}<extra></extra>"
+          });
+        }
+        Plotly.react("sc-plot", scTraces, baseLayout(p, {
+          xaxis: { title: { text: "Retrain time (Vancouver local)", font: { size: 11.5, color: p.muted } }, gridcolor: p.grid, tickfont: { color: p.muted, size: 11 } },
+          yaxis: { title: { text: "Unseen 2-hr holdout MAE (bikes)", font: { size: 11.5, color: p.muted } }, gridcolor: p.grid, tickfont: { color: p.muted, size: 11 } },
+          hovermode: "x unified",
+          margin: { l: 54, r: 16, t: 36, b: 42 }
+        }), { responsive: true });
+      }
+
+      // 5. Standardized Feature Weights & Models Table
       if (!models.length) {
-        emptyPlot("weights-plot", "Awaiting first retrain (≥ 800 scored rows)", "Ridge feature weights appear automatically after the first live retrain.");
-        document.getElementById("models-tbody").innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:16px;">No retrains yet — collecting initial scored observations.</td></tr>`;
+        emptyPlot("weights-plot", "Awaiting first retrain (≥ 800 scored rows)", "Standardized RidgeCV weights appear automatically after the first live retrain.");
+        document.getElementById("models-tbody").innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:16px;">No retrains yet — collecting initial scored observations.</td></tr>`;
       } else {
         const latest = models[0];
+        const alphaTxt = latest.alpha != null ? ` · α = ${fmtAlpha(latest.alpha)} chosen by time-series CV` : "";
+        document.getElementById("weights-heading").textContent = `Standardized Ridge weights (effect per 1 SD)${alphaTxt}`;
         const pairs = Object.entries(latest.coefs || {}).sort((a, b) => a[1] - b[1]);
+        const rawMap = latest.coefs_raw || {};
         Plotly.react("weights-plot", [{
           type: "bar", orientation: "h",
-          x: pairs.map(x => x[1]), y: pairs.map(x => WEIGHT_LABELS[x[0]] || x[0]),
+          x: pairs.map(x => x[1]),
+          y: pairs.map(x => WEIGHT_LABELS[x[0]] || x[0]),
+          customdata: pairs.map(x => rawMap[x[0]] != null ? `${rawMap[x[0]] >= 0 ? "+" : ""}${Number(rawMap[x[0]]).toFixed(4)} per raw unit` : "—"),
           marker: { color: pairs.map(x => x[1] >= 0 ? p.accent : p.empty) },
-          hovertemplate: "%{y}: <b>%{x:+.4f}</b><extra></extra>"
+          hovertemplate: "<b>%{y}</b><br>Standardized: <b>%{x:+.4f} bikes / 1 SD</b><br>Raw unit effect: %{customdata}<extra></extra>"
         }], baseLayout(p, {
-          xaxis: { title: { text: `Ridge v${latest.version} weight (n = ${latest.n_train.toLocaleString()})`, font: { size: 11.5, color: p.muted } }, gridcolor: p.grid, zerolinecolor: p.rule, tickfont: { color: p.muted, size: 11 } },
+          xaxis: { title: { text: `RidgeCV v${latest.version} standardized weight (bikes per +1 SD · n = ${latest.n_train.toLocaleString()})`, font: { size: 11.5, color: p.muted } }, gridcolor: p.grid, zerolinecolor: p.rule, tickfont: { color: p.muted, size: 11 } },
           yaxis: { tickfont: { color: p.ink, size: 12 }, gridcolor: "transparent" },
-          margin: { l: 160, r: 20, t: 18, b: 40 }
+          margin: { l: 168, r: 20, t: 18, b: 40 }
         }), { responsive: true, displayModeBar: false });
 
-        document.getElementById("models-tbody").innerHTML = models.map(m => `
+        document.getElementById("models-tbody").innerHTML = models.map(m => {
+          const eng = m.served_engine || (m.active ? "ridge" : "prior");
+          const badgeCls = eng === "ridge" ? "tag-ok" : eng === "naive" ? "tag-full" : "tag-muted";
+          const badgeTxt = eng === "ridge" ? "RIDGE ACTIVE" : eng === "naive" ? "NAIVE GATE" : "PRIOR (SHADOW)";
+          return `
           <tr>
             <td class="mono" style="white-space:nowrap;"><b>v${m.version}</b></td>
-            <td style="white-space:nowrap;">${fmtLocal(m.trained_at, true)}</td>
+            <td style="white-space:nowrap;">${esc(fmtLocal(m.trained_at, true))}</td>
             <td style="white-space:nowrap;">${m.n_train.toLocaleString()}</td>
+            <td class="mono" style="white-space:nowrap;">${fmtAlpha(m.alpha)}</td>
             <td class="mono" style="white-space:nowrap;">${m.holdout_mae != null ? m.holdout_mae.toFixed(3) : "—"}</td>
             <td class="mono" style="white-space:nowrap;">${m.holdout_prior_mae != null ? m.holdout_prior_mae.toFixed(3) : "—"}</td>
             <td class="mono" style="white-space:nowrap;">${m.holdout_naive_mae != null ? m.holdout_naive_mae.toFixed(3) : "—"}</td>
-            <td style="white-space:nowrap;"><span class="tag ${m.active ? "tag-ok" : "tag-muted"}">${m.active ? "ACTIVE" : "SHADOW"}</span></td>
-            <td style="color:var(--muted);">${m.note || "—"}</td>
-          </tr>`).join("");
+            <td style="white-space:nowrap;"><span class="tag ${badgeCls}">${badgeTxt}</span></td>
+            <td style="color:var(--muted);">${esc(m.note || "—")}</td>
+          </tr>`;
+        }).join("");
       }
     }
 
     function renderRuns() {
       const runs = DATA?.runs || [];
-      document.getElementById("runs-tbody").innerHTML = runs.map(r => `
+      document.getElementById("runs-tbody").innerHTML = runs.map(r => {
+        const eng = engineLabel(r.served_engine || (r.version != null ? "ridge" : "prior"), r.version);
+        return `
         <tr>
-          <td>${fmtLocal(r.ts, true)}</td>
-          <td class="mono" style="font-size:12px;">${r.trigger || "—"}</td>
+          <td>${esc(fmtLocal(r.ts, true))}</td>
+          <td class="mono" style="font-size:12px;">${esc(r.trigger || "—")}</td>
           <td>${r.stations}</td>
           <td>${r.scored}</td>
           <td>${r.mae_served != null ? r.mae_served.toFixed(3) : "—"}</td>
           <td>${r.mae_naive != null ? r.mae_naive.toFixed(3) : "—"}</td>
-          <td class="mono" style="font-size:12px;">${r.version != null ? `Ridge v${r.version}` : "Prior"}</td>
+          <td class="mono" style="font-size:12px;">${esc(eng)}</td>
           <td class="mono" style="font-size:12px;">${r.duration_s != null ? `${r.duration_s.toFixed(1)}s` : "—"}</td>
-        </tr>`).join("") || `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:16px;">No runs logged yet.</td></tr>`;
+        </tr>`;
+      }).join("") || `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:16px;">No runs logged yet.</td></tr>`;
     }
 
     function populateSelectors() {
@@ -1557,8 +1786,19 @@
       const prevArea = areaSel.value;
       const areas = [...new Set((DATA.stations || []).map(s => s.area))].sort();
       areaSel.innerHTML = `<option value="ALL">All neighborhoods (${areas.length})</option>` +
-        areas.map(a => `<option value="${a}">${a}</option>`).join("");
+        areas.map(a => `<option value="${esc(a)}">${esc(a)}</option>`).join("");
       if ([...areaSel.options].some(o => o.value === prevArea)) areaSel.value = prevArea;
+
+      // Dynamic hub dropdown counts (P2-1)
+      const hubSel = document.getElementById("f-hub");
+      const prevHub = hubSel.value;
+      const nSt = (DATA.stations || []).length;
+      const nHub = (DATA.stations || []).filter(s => s.hub).length;
+      hubSel.innerHTML =
+        `<option value="ALL">All stations (${nSt})</option>` +
+        `<option value="HUBS">SkyTrain hubs only (${nHub} · ≤ 350m)</option>` +
+        `<option value="NONHUBS">Non-hub stations (${nSt - nHub})</option>`;
+      if ([...hubSel.options].some(o => o.value === prevHub)) hubSel.value = prevHub;
 
       const scopeSel = document.getElementById("a-scope");
       const prevScope = scopeSel.value;
@@ -1567,10 +1807,17 @@
         .filter(s => bySt[s.id])
         .sort((a, b) => Number(b.hub) - Number(a.hub) || a.name.localeCompare(b.name));
       scopeSel.innerHTML =
-        `<option value="SYS_ALL">System average (all ${(DATA.stations || []).length} stations)</option>` +
-        `<option value="SYS_HUBS">SkyTrain hubs average (${(DATA.stations || []).filter(s => s.hub).length} stations)</option>` +
-        featured.map(s => `<option value="${s.id}">${s.id} · ${s.name}${s.hub ? " [SkyTrain Hub]" : ""}</option>`).join("");
-      if ([...scopeSel.options].some(o => o.value === prevScope)) scopeSel.value = prevScope;
+        `<option value="SYS_ALL">System average (all ${nSt} stations)</option>` +
+        `<option value="SYS_HUBS">SkyTrain hubs average (${nHub} stations)</option>` +
+        featured.map(s => `<option value="${esc(s.id)}">${esc(s.id)} · ${esc(s.name)}${s.hub ? " [SkyTrain Hub]" : ""}</option>`).join("");
+
+      const defaultId = DATA.meta?.default_station_id;
+      if (!SCOPE_INITIALIZED && defaultId && [...scopeSel.options].some(o => o.value === defaultId)) {
+        scopeSel.value = defaultId;
+        SCOPE_INITIALIZED = true;
+      } else if ([...scopeSel.options].some(o => o.value === prevScope)) {
+        scopeSel.value = prevScope;
+      }
     }
 
     function renderAll() {
@@ -1634,21 +1881,27 @@
       renderAll();
     });
 
-    // Tabs + resize
+    // Tabs + resize (+ optional ?tab=ops|acc|arch deep link)
+    function activateTab(tabName) {
+      const btn = document.querySelector(`.nav-tab[data-tab="${tabName}"]`);
+      const panel = document.getElementById(`tab-${tabName}`);
+      if (!btn || !panel) return;
+      document.querySelectorAll(".nav-tab").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+      btn.classList.add("active");
+      panel.classList.add("active");
+      setTimeout(() => {
+        ["map-plot", "nb-plot", "pva-plot", "err-plot", "lc-plot", "sc-plot", "weights-plot"].forEach(id => {
+          const el = document.getElementById(id);
+          if (el && el.data) Plotly.Plots.resize(el);
+        });
+      }, 40);
+    }
     document.querySelectorAll(".tab-btn, .nav-tab").forEach(btn => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll(".nav-tab").forEach(b => b.classList.remove("active"));
-        document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
-        btn.classList.add("active");
-        document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
-        setTimeout(() => {
-          ["map-plot", "nb-plot", "pva-plot", "err-plot", "lc-plot", "weights-plot"].forEach(id => {
-            const el = document.getElementById(id);
-            if (el && el.data) Plotly.Plots.resize(el);
-          });
-        }, 40);
-      });
+      btn.addEventListener("click", () => activateTab(btn.dataset.tab));
     });
+    const initTab = new URLSearchParams(window.location.search).get("tab");
+    if (initTab) activateTab(initTab);
 
     ["f-area", "f-hub", "f-thresh", "f-risk-only"].forEach(id =>
       document.getElementById(id).addEventListener("change", renderOps)
@@ -1660,7 +1913,7 @@
       searchTimer = setTimeout(renderOps, 120);
     });
     document.getElementById("reset-filters-btn").addEventListener("click", resetOpsFilters);
-    ["a-scope", "a-window"].forEach(id =>
+    ["a-scope", "a-mode", "a-window", "a-metric"].forEach(id =>
       document.getElementById(id).addEventListener("change", renderAccuracy)
     );
     document.getElementById("refresh-btn").addEventListener("click", async () => {

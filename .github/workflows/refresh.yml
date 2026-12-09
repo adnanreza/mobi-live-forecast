@@ -1,9 +1,8 @@
 name: refresh-data
 
 on:
-  schedule:
-    # every 10 minutes, offset from :00/:30 when GitHub's scheduler is busiest
-    - cron: "3,13,23,33,43,53 * * * *"
+  # Triggered every 15 minutes via workflow_dispatch by Cloudflare Worker (mobi-live-cron)
+  # for reliable :00/:15/:30/:45 cadence without GitHub native cron lag or double-firing.
   workflow_dispatch: {}
 
 concurrency:

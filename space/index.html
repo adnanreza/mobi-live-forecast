@@ -1066,6 +1066,41 @@
       return 2 * R * Math.asin(Math.sqrt(a));
     }
 
+    const SEARCH_STOP = new Set(["and", "at", "near", "st", "street", "ave", "avenue", "rd", "road", "dr", "drive", "blvd", "boulevard"]);
+
+    function normText(str) {
+      return String(str || "")
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/\bcentre\b/g, "center")
+        .replace(/\be[\s-]?bikes?\b/g, "ebike")
+        .replace(/\bsky[\s-]?train\b/g, "skytrain")
+        .replace(/[^a-z0-9]+/g, " ")
+        .replace(/\b(\d+)(st|nd|rd|th)\b/g, "$1")
+        .trim();
+    }
+
+    function queryTokens(q) {
+      const raw = normText(q).split(/\s+/).filter(Boolean);
+      const pruned = raw.filter(t => !SEARCH_STOP.has(t));
+      return pruned.length ? pruned : raw;
+    }
+
+    function matchesStation(s, tokens) {
+      if (!tokens.length) return true;
+      const textHay = normText(`${s.name} ${s.area} ${s.skytrain || ""} ${s.status} ${s.hub ? "skytrain hub" : ""} ${s.ebikes > 0 ? "ebike" : ""}`);
+      const words = textHay.split(" ");
+      const idStr = String(s.id || "");
+      const idNum = String(parseInt(idStr, 10));
+      return tokens.every(tok => {
+        if (/^\d+$/.test(tok)) {
+          // Numeric tokens match whole street numbers (e.g. "10" -> "10th") or station ID, avoiding "4" matching ID "0042"
+          return words.includes(tok) || idNum === tok || (tok.length >= 3 && idStr.includes(tok));
+        }
+        return textHay.includes(tok);
+      });
+    }
+
     function classify(stations, thresh) {
       return stations.map(s => {
         const cap = Math.max(1, s.cap);
@@ -1152,7 +1187,7 @@
       const all = classify(DATA.stations || [], thresh);
       renderKpis(all, thresh);
 
-      const tokens = query ? query.split(/[\s,&/·-]+/).filter(Boolean) : [];
+      const tokens = queryTokens(query);
       const hasActiveFilters = area !== "ALL" || hub !== "ALL" || thresh !== 2 || tokens.length > 0;
       document.getElementById("reset-filters-btn").style.display = hasActiveFilters ? "inline" : "none";
 
@@ -1161,10 +1196,7 @@
       if (hub === "HUBS") filtered = filtered.filter(s => s.hub);
       else if (hub === "NONHUBS") filtered = filtered.filter(s => !s.hub);
       if (tokens.length) {
-        filtered = filtered.filter(s => {
-          const hay = `${s.id} ${s.name} ${s.area} ${s.skytrain || ""} ${s.status} ${s.hub ? "skytrain hub" : ""} ${s.ebikes > 0 ? "ebike" : ""}`.toLowerCase();
-          return tokens.every(tok => hay.includes(tok));
-        });
+        filtered = filtered.filter(s => matchesStation(s, tokens));
       }
 
       // 1. Operational Brief + Paired Van Recommendations
@@ -1180,14 +1212,17 @@
         : "";
 
       if (!filtered.length) {
+        const cityWideHits = tokens.length ? all.filter(s => matchesStation(s, tokens)).length : 0;
+        const rescueBtn = (cityWideHits > 0 && (area !== "ALL" || hub !== "ALL"))
+          ? ` — <strong>${cityWideHits} station(s) match city-wide</strong>. <button type="button" class="ulink mono" onclick="clearAreaAndHub()" style="margin-left:6px;font-size:12px;">Search all Vancouver (${cityWideHits})</button>`
+          : `. <button type="button" class="ulink mono" onclick="resetOpsFilters()" style="margin-left:8px;font-size:12px;">Reset all filters</button>`;
         document.getElementById("recs-card").innerHTML = `
           <div class="eyebrow" style="margin-bottom:6px;">No Matching Stations</div>
           <p style="margin-bottom:0;">
-            Zero stations match your current combination of filters
+            Zero stations match your current filters
             ${area !== "ALL" ? `(neighborhood: <strong>${area}</strong>)` : ""}
-            ${hub !== "ALL" ? `(proximity filter active)` : ""}
-            ${tokens.length ? `(search: <strong>${query.replace(/[<>&"]/g, "")}</strong>)` : ""}.
-            <button type="button" class="ulink mono" onclick="resetOpsFilters()" style="margin-left:8px;font-size:12px;">Reset all filters</button>
+            ${hub !== "ALL" ? `(transit filter active)` : ""}
+            ${tokens.length ? `(search: <strong>${query.replace(/[<>&"]/g, "")}</strong>)` : ""}${rescueBtn}
           </p>`;
       } else {
         const items = [];
@@ -1571,6 +1606,12 @@
       document.getElementById("f-thresh").value = "2";
       document.getElementById("f-search").value = "";
       document.getElementById("f-risk-only").checked = true;
+      renderOps();
+    }
+
+    function clearAreaAndHub() {
+      document.getElementById("f-area").value = "ALL";
+      document.getElementById("f-hub").value = "ALL";
       renderOps();
     }
 

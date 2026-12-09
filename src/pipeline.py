@@ -1,18 +1,17 @@
 """One refresh cycle, run by GitHub Actions every 15 minutes.
 
-  1. ingest   - live Mobi station status + Open-Meteo weather -> Neon
-  2. score    - match earlier 60-min-ahead predictions to the actual bike counts
-  3. retrain  - refit a standardized RidgeCV model (TimeSeriesSplit) on every
-                clean scored prediction so far (expanding window), evaluate on
-                the most recent unseen 2-hour holdout with strict temporal
-                purging (target_ts & actual_ts <= holdout_start), and apply
-                3-way gating ({naive, prior, ridge}) with hysteresis
-  4. predict  - write new 60-min-ahead whole-bike forecasts for every station
+  1. ingest    - live Mobi station status + Open-Meteo weather -> Neon
+  2. score     - match 1-hour-old predictions to newly observed bike counts
+  3. calibrate - check the last 4 hours of real outcomes across 5 simple pace
+                 settings (0%, 25%, 50%, 75%, 100%) and pick the setting with
+                 the smallest average miss (plain arithmetic, zero ML)
+  4. predict   - write new 60-min-ahead whole-bike forecasts for every station:
+                   forecast = round(now + pace * rain_factor * typical_hourly_flow)
 
 Three forecasts are stored side by side for every station and every run:
-  naive  = "same as now" (persistence, integer)
-  prior  = round(now + historical net flow for this station/hour)
-  model  = round(now + RidgeCV-predicted change, learned from live data)
+  naive  = "same as now" (0% pace, whole bikes)
+  prior  = round(now + 100% of typical hourly flow from 4 months of Mobi trips)
+  served = round(now + live_pace * rain_factor * typical_hourly_flow)
 """
 from __future__ import annotations
 
@@ -26,10 +25,6 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
-from sklearn.linear_model import RidgeCV
-from sklearn.model_selection import TimeSeriesSplit
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
 
 import sources
 from db import connect, init_schema
@@ -39,12 +34,14 @@ LOCAL_TZ = ZoneInfo("America/Vancouver")
 HORIZON = timedelta(minutes=60)
 MATCH_TOLERANCE = timedelta(minutes=8)
 MAX_MATCH_OFFSET_S = int(MATCH_TOLERANCE.total_seconds())
-REBALANCE_JUMP = 8           # |change| >= 8 bikes in an hour = a van moved bikes
-MIN_TRAIN_ROWS = 800
-HOLDOUT = timedelta(hours=2)
-HYSTERESIS_MARGIN = 0.01     # require >= 1% holdout MAE win on 2 consecutive retrains to switch
-ALPHAS = np.logspace(-2, 3, 12)
-FEATURES = [
+REBALANCE_JUMP = 8               # |change| >= 8 bikes in an hour = likely a Mobi van
+CALIBRATION_WINDOW = timedelta(hours=4)
+MIN_CALIBRATION_ROWS = 200
+PACE_LEVELS = (0.0, 0.25, 0.50, 0.75, 1.00)
+RAIN_THRESHOLD_MM = 0.2          # >= 0.2 mm forecast next hour -> apply rain damping
+RAIN_FACTOR = 0.5                # halve typical commuter flow when rain is forecast
+
+CONTEXT_COLS = [
     "prior_net", "trend_30", "trend_60", "fill_ratio", "precip_next_hr",
     "temp_c", "is_hub", "station_bias", "hour_sin", "hour_cos",
 ]
@@ -107,155 +104,99 @@ def score(conn, now: datetime) -> int:
     return n
 
 
-# ------------------------------------------------------------------ 3. retrain
+# --------------------------------------------------------------- 3. calibrate
 def _round_bikes(pred: np.ndarray, cap: np.ndarray) -> np.ndarray:
-    """Clip to station capacity and round to whole bikes (matches discrete bike counts & MAE)."""
+    """Clip to station capacity and round to whole bikes (matches discrete racks)."""
     return np.rint(np.clip(pred, 0.0, cap))
 
 
-def _fit(df: pd.DataFrame) -> tuple[Pipeline, float, dict[str, float], dict[str, float], float]:
-    X = df[FEATURES].to_numpy(float)
-    y = (df.actual_bikes - df.current_bikes).to_numpy(float)
-    cv = TimeSeriesSplit(n_splits=4)
-    pipe = Pipeline([
-        ("scaler", StandardScaler()),
-        ("ridge", RidgeCV(alphas=ALPHAS, cv=cv)),
-    ])
-    pipe.fit(X, y)
-    scaler = pipe.named_steps["scaler"]
-    ridge = pipe.named_steps["ridge"]
-    scale = np.where(scaler.scale_ > 0, scaler.scale_, 1.0)
-    coefs_std = {f: float(w) for f, w in zip(FEATURES, ridge.coef_)}
-    coefs_raw = {f: float(w / s) for f, w, s in zip(FEATURES, ridge.coef_, scale)}
-    return pipe, float(ridge.alpha_), coefs_std, coefs_raw, float(ridge.intercept_)
+def forecast_bikes(
+    bikes: np.ndarray,
+    cap: np.ndarray,
+    prior_net: np.ndarray,
+    precip_next_hr: np.ndarray,
+    pace: float,
+) -> np.ndarray:
+    """Plain-arithmetic 60-minute bike forecast:
+
+        forecast = round(current_bikes + pace * rain_factor * typical_hourly_flow)
+    """
+    rain_mult = np.where(precip_next_hr >= RAIN_THRESHOLD_MM, RAIN_FACTOR, 1.0)
+    return _round_bikes(bikes + pace * rain_mult * prior_net, cap)
 
 
-def _mae(df: pd.DataFrame, delta_pred: np.ndarray) -> float:
-    cap = df.capacity.to_numpy(float)
-    pred = _round_bikes(df.current_bikes.to_numpy(float) + delta_pred, cap)
-    return float(np.mean(np.abs(pred - df.actual_bikes.to_numpy(float))))
-
-
-def _select_engine(
-    scores: dict[str, float],
-    prev_row: tuple | None,
-) -> tuple[str, str]:
-    """Three-way gating over {naive, prior, ridge} with 1% / 2-retrain hysteresis."""
-    best = min(scores, key=scores.get)
-    labels = {"ridge": "Ridge", "prior": "Prior", "naive": "Naive"}
-
-    if prev_row is None:
-        return best, f"{labels[best]} leads unseen holdout ({scores[best]:.3f} MAE)"
-
-    prev_engine, prev_active, prev_hold, prev_prior, prev_naive = prev_row
-    incumbent = prev_engine or ("ridge" if prev_active else "prior")
-    if incumbent not in scores:
-        incumbent = "prior"
-
-    if best == incumbent:
-        if incumbent == "ridge":
-            return "ridge", f"ACTIVE: Ridge leads unseen holdout ({scores['ridge']:.3f} vs prior {scores['prior']:.3f})"
-        return incumbent, f"{labels[incumbent]} leads unseen holdout ({scores[incumbent]:.3f} MAE)"
-
-    inc_mae = scores[incumbent]
-    rel_gain = (inc_mae - scores[best]) / inc_mae if inc_mae > 0 else 0.0
-
-    prev_scores = {"ridge": prev_hold, "prior": prev_prior, "naive": prev_naive}
-    prev_inc = prev_scores.get(incumbent)
-    prev_best = prev_scores.get(best)
-    prev_won = (
-        prev_inc is not None
-        and prev_best is not None
-        and prev_inc > 0
-        and (prev_inc - prev_best) / prev_inc >= HYSTERESIS_MARGIN
-    )
-
-    if rel_gain >= HYSTERESIS_MARGIN and prev_won:
-        return (
-            best,
-            f"SWITCH -> {labels[best]}: beat {labels[incumbent]} by {rel_gain * 100:.1f}% on 2 consecutive retrains",
-        )
-    # One-time safety guard when upgrading from legacy 2-way gating (prev_engine was NULL)
-    if prev_engine is None and incumbent != "naive" and scores[incumbent] > scores["naive"]:
-        return (
-            best,
-            f"3-way gate init -> {labels[best]} ({scores[best]:.3f} MAE; never worse than naive {scores['naive']:.3f})",
-        )
-    if rel_gain >= HYSTERESIS_MARGIN:
-        return (
-            incumbent,
-            f"SHADOW: {labels[best]} leads by {rel_gain * 100:.1f}% (1/2 retrains needed to replace {labels[incumbent]})",
-        )
-    return (
-        incumbent,
-        f"SHADOW: {labels[best]} within 1% of {labels[incumbent]} ({labels[incumbent]} keeps serving)",
-    )
-
-
-def retrain(conn, now: datetime) -> tuple[Pipeline | None, int | None, str]:
+def calibrate_pace(conn, now: datetime) -> tuple[float, int, str]:
+    """Pick the best live ridership pace (0%..100%) on the last 4 hours of real outcomes."""
     rows = conn.execute(
-        f"select made_at, target_ts, actual_ts, capacity, current_bikes, actual_bikes, prior_pred, naive_pred, {', '.join(FEATURES)} "
-        "from predictions where actual_bikes is not null and not rebalance_flag "
-        "and abs(extract(epoch from actual_ts - target_ts)) <= %s "
-        "and made_at > %s order by made_at",
-        (MAX_MATCH_OFFSET_S, now - timedelta(days=7)),
+        """
+        select capacity, current_bikes, actual_bikes, prior_net, precip_next_hr,
+               prior_pred, naive_pred, actual_ts
+        from predictions
+        where actual_bikes is not null
+          and not rebalance_flag
+          and abs(extract(epoch from actual_ts - target_ts)) <= %s
+          and actual_ts <= %s
+          and actual_ts > %s
+        order by actual_ts
+        """,
+        (MAX_MATCH_OFFSET_S, now, now - CALIBRATION_WINDOW),
     ).fetchall()
-    cols = ["made_at", "target_ts", "actual_ts", "capacity", "current_bikes", "actual_bikes", "prior_pred", "naive_pred", *FEATURES]
+
+    cols = [
+        "capacity", "current_bikes", "actual_bikes", "prior_net",
+        "precip_next_hr", "prior_pred", "naive_pred", "actual_ts",
+    ]
     df = pd.DataFrame(rows, columns=cols)
-    if len(df) < MIN_TRAIN_ROWS:
-        log(f"only {len(df)} clean scored rows; serving the historical prior (cold start)")
-        return None, None, "prior"
 
-    df["made_at"] = pd.to_datetime(df.made_at, utc=True)
-    df["target_ts"] = pd.to_datetime(df.target_ts, utc=True)
-    df["actual_ts"] = pd.to_datetime(df.actual_ts, utc=True)
+    pace_scores: dict[str, float] = {}
+    if len(df) < MIN_CALIBRATION_ROWS:
+        best_pace = 0.50
+        best_mae = prior_mae = naive_mae = None
+        span_h = 0.0
+        served_engine = "pace"
+        note = "Cold start (< 200 recent checked rows); using cautious 50% live pace"
+    else:
+        bikes = df.current_bikes.to_numpy(float)
+        cap = df.capacity.to_numpy(float)
+        actual = df.actual_bikes.to_numpy(float)
+        prior_net = df.prior_net.to_numpy(float)
+        precip = df.precip_next_hr.to_numpy(float)
 
-    # Strict temporal purging: holdout starts 2 hours before latest scored made_at;
-    # training rows must have BOTH target_ts and actual_ts <= holdout_start so zero outcomes leak.
-    holdout_start = df.made_at.max() - HOLDOUT
-    hold = df[df.made_at > holdout_start]
-    train = df[(df.target_ts <= holdout_start) & (df.actual_ts <= holdout_start)]
-    if len(train) > 0 and len(hold) > 0:
-        assert train.target_ts.max() <= holdout_start, "Temporal leak: train target_ts overlaps holdout"
-        assert train.actual_ts.max() <= holdout_start, "Temporal leak: train actual_ts overlaps holdout"
+        best_pace = 0.0
+        best_obj = float("inf")
+        best_mae = float("inf")
+        for pace in PACE_LEVELS:
+            guess = forecast_bikes(bikes, cap, prior_net, precip, pace)
+            mae = float(np.mean(np.abs(guess - actual)))
+            rmse = float(np.sqrt(np.mean((guess - actual) ** 2)))
+            pace_scores[str(int(round(pace * 100)))] = round(mae, 4)
+            # Small RMSE tie-breaker favors fewer large misses when MAE ties
+            obj = mae + 0.001 * rmse
+            if obj < best_obj:
+                best_obj = obj
+                best_pace = pace
+                best_mae = mae
 
-    prev_row = conn.execute(
-        "select served_engine, active, holdout_mae, holdout_prior_mae, holdout_naive_mae "
-        "from model_versions order by version desc limit 1"
-    ).fetchone()
+        prior_mae = float(np.mean(np.abs(df.prior_pred.to_numpy(float) - actual)))
+        naive_mae = float(np.mean(np.abs(df.naive_pred.to_numpy(float) - actual)))
+        ts = pd.to_datetime(df.actual_ts, utc=True)
+        span_h = round(max((ts.max() - ts.min()).total_seconds() / 3600, 0.25), 2)
+        served_engine = "naive" if best_pace == 0.0 else "pace"
+        pct = int(round(best_pace * 100))
+        if best_pace == 0.0:
+            note = f"Quiet/rain mode: 0% pace — same-as-now leads last 4h ({best_mae:.3f} avg miss)"
+        else:
+            note = (
+                f"Live pace {pct}% leads last 4h "
+                f"({best_mae:.3f} avg miss vs {naive_mae:.3f} same-as-now)"
+            )
 
-    hold_mae = prior_mae = naive_mae = None
-    served_engine = (prev_row[0] if prev_row and prev_row[0] else "prior")
-    note = "awaiting sufficient purged training rows for unseen holdout; prior keeps serving"
-
-    if len(train) >= MIN_TRAIN_ROWS // 2 and len(hold) > 0:
-        m, *_ = _fit(train)
-        hold_mae = _mae(hold, m.predict(hold[FEATURES].to_numpy(float)))
-        prior_mae = float(np.mean(np.abs(hold.prior_pred - hold.actual_bikes)))
-        naive_mae = float(np.mean(np.abs(hold.naive_pred - hold.actual_bikes)))
-        scores = {"ridge": hold_mae, "prior": prior_mae, "naive": naive_mae}
-        served_engine, note = _select_engine(scores, prev_row)
-
-        # Controlled learning curve: same unseen holdout, strictly purged expanding training slices
-        train_end = train.made_at.max()
-        start = train.made_at.min()
-        span_h = max((train_end - start).total_seconds() / 3600, 0.25)
-        steps = sorted({h for h in [1, 2, 3, 4, 6, 8, 12, 16, 24, 36, 48, 72, 96] if h < span_h} | {round(span_h, 2)})
-        with conn.cursor() as cur:
-            for h in steps:
-                sub = train[train.made_at >= train_end - timedelta(hours=h)]
-                if len(sub) < 200:
-                    continue
-                assert sub.actual_ts.max() <= holdout_start, "Temporal leak in learning curve slice"
-                mm, *_ = _fit(sub)
-                cur.execute(
-                    "insert into learning_curve values (%s,%s,%s,%s,%s,%s) on conflict do nothing",
-                    (now, float(h), len(sub), _mae(hold, mm.predict(hold[FEATURES].to_numpy(float))), prior_mae, naive_mae),
-                )
-
-    active = served_engine == "ridge"
-    model, alpha, coefs_std, coefs_raw, intercept = _fit(df)  # serve with everything we know
-    span = (df.made_at.max() - df.made_at.min()).total_seconds() / 3600
+    payload = {
+        "pace": best_pace,
+        "rain_factor": RAIN_FACTOR,
+        "rain_threshold_mm": RAIN_THRESHOLD_MM,
+        "pace_scores": pace_scores,
+    }
     version = conn.execute(
         """
         insert into model_versions (
@@ -266,17 +207,27 @@ def retrain(conn, now: datetime) -> tuple[Pipeline | None, int | None, str]:
         returning version
         """,
         (
-            now, len(df), span, json.dumps(FEATURES),
-            json.dumps(coefs_std), json.dumps(coefs_raw),
-            intercept, alpha, active, served_engine,
-            hold_mae, prior_mae, naive_mae, note,
+            now,
+            len(df),
+            span_h,
+            json.dumps(["prior_net", "precip_next_hr"]),
+            json.dumps(payload),
+            json.dumps(pace_scores),
+            0.0,
+            best_pace,
+            best_pace > 0.0,
+            served_engine,
+            best_mae,
+            prior_mae,
+            naive_mae,
+            note,
         ),
     ).fetchone()[0]
     log(
-        f"model v{version}: n={len(df)} alpha={alpha:.3g} holdout MAE "
-        f"ridge={hold_mae} prior={prior_mae} naive={naive_mae} served={served_engine}"
+        f"calibration #{version}: n={len(df)} pace={int(best_pace * 100)}% "
+        f"4h MAE={best_mae} prior={prior_mae} naive={naive_mae} engine={served_engine}"
     )
-    return model, version, served_engine
+    return best_pace, version, served_engine
 
 
 # ------------------------------------------------------------------ 4. predict
@@ -290,7 +241,7 @@ def build_features(conn, now: datetime, status: list[dict], wx: dict) -> pd.Data
     st["capacity"] = (st.bikes + st.docks).clip(lower=1)
     st["is_hub"] = st.is_hub.fillna(False).astype(int)
 
-    # trends: compare with snapshots ~30 and ~60 minutes ago
+    # Recent 30-min and 60-min observed change (logged for exploratory context)
     for mins in (30, 60):
         past = dict(conn.execute(
             """
@@ -302,7 +253,7 @@ def build_features(conn, now: datetime, status: list[dict], wx: dict) -> pd.Data
         ).fetchall())
         st[f"trend_{mins}"] = [st.bikes[i] - past[i] if i in past else 0 for i in st.index]
 
-    # historical prior net flow over the next hour (blend the two clock hours it spans)
+    # Typical hourly net flow from 4 months of Mobi trip CSVs (blend the two clock hours)
     local = now.astimezone(LOCAL_TZ)
     later = (now + HORIZON).astimezone(LOCAL_TZ)
     frac = local.minute / 60
@@ -310,26 +261,13 @@ def build_features(conn, now: datetime, status: list[dict], wx: dict) -> pd.Data
         conn.execute("select station_id, day_type, hour, avg_net from historical_prior").fetchall(),
         columns=["station_id", "day_type", "hour", "avg_net"],
     ).set_index(["station_id", "day_type", "hour"]).avg_net
-    dt = lambda d: "weekend" if d.weekday() >= 5 else "weekday"
-    k1, k2 = (dt(local), local.hour), (dt(later), later.hour)
+    day_type = lambda d: "weekend" if d.weekday() >= 5 else "weekday"
+    k1, k2 = (day_type(local), local.hour), (day_type(later), later.hour)
     st["prior_net"] = [
         (1 - frac) * prior.get((i, *k1), 0.0) + frac * prior.get((i, *k2), 0.0) for i in st.index
     ]
 
-    # station bias: how this station has recently deviated from the prior (self-correction)
-    bias = dict(conn.execute(
-        """
-        select station_id, sum(actual_bikes - current_bikes - prior_net) / (count(*) + 5)
-        from predictions
-        where actual_bikes is not null and not rebalance_flag
-          and abs(extract(epoch from actual_ts - target_ts)) <= %s
-          and made_at > %s
-        group by station_id
-        """,
-        (MAX_MATCH_OFFSET_S, now - timedelta(hours=24)),
-    ).fetchall())
-    st["station_bias"] = [float(bias.get(i, 0.0)) for i in st.index]
-
+    st["station_bias"] = 0.0
     st["fill_ratio"] = st.bikes / st.capacity
     st["precip_next_hr"] = float(wx.get("precip_next_hr") or 0)
     st["temp_c"] = float(wx.get("temp_c") or 0)
@@ -338,42 +276,33 @@ def build_features(conn, now: datetime, status: list[dict], wx: dict) -> pd.Data
     return st
 
 
-def predict(conn, now: datetime, status, wx, model, version, served_engine: str) -> int:
+def predict(conn, now: datetime, status, wx, pace: float, version: int, served_engine: str) -> int:
     st = build_features(conn, now, status, wx)
     cap = st.capacity.to_numpy(float)
     bikes = st.bikes.to_numpy(float)
+    prior_net = st.prior_net.to_numpy(float)
+    precip = st.precip_next_hr.to_numpy(float)
+
     naive = _round_bikes(bikes, cap)
-    prior_pred = _round_bikes(bikes + st.prior_net.to_numpy(float), cap)
-    model_pred = (
-        _round_bikes(bikes + model.predict(st[FEATURES].to_numpy(float)), cap)
-        if model is not None
-        else prior_pred
-    )
-    if served_engine == "ridge" and model is not None:
-        served = model_pred
-        served_ver = version
-    elif served_engine == "naive":
-        served = naive
-        served_ver = None
-    else:
-        served = prior_pred
-        served_ver = None
+    prior_pred = _round_bikes(bikes + prior_net, cap)
+    served = forecast_bikes(bikes, cap, prior_net, precip, pace)
+    served_ver = version if pace > 0.0 else None
 
     target = now + HORIZON
     with conn.cursor() as cur:
         cur.executemany(
             f"""insert into predictions (made_at, station_id, target_ts, model_version, capacity, current_bikes,
-                {', '.join(FEATURES)}, naive_pred, prior_pred, model_pred, served_pred)
-                values ({', '.join(['%s'] * (6 + len(FEATURES) + 4))}) on conflict do nothing""",
+                {', '.join(CONTEXT_COLS)}, naive_pred, prior_pred, model_pred, served_pred)
+                values ({', '.join(['%s'] * (6 + len(CONTEXT_COLS) + 4))}) on conflict do nothing""",
             [
                 (now, sid, target, served_ver, int(cap[i]), int(bikes[i]),
-                 *[float(st[f].iloc[i]) for f in FEATURES],
-                 float(naive[i]), float(prior_pred[i]), float(model_pred[i]), float(served[i]))
+                 *[float(st[f].iloc[i]) for f in CONTEXT_COLS],
+                 float(naive[i]), float(prior_pred[i]), float(served[i]), float(served[i]))
                 for i, sid in enumerate(st.index)
             ],
         )
-    eng_label = f"ridge v{served_ver}" if served_ver is not None else served_engine
-    log(f"wrote {len(st)} predictions for {target:%H:%M} UTC (served by {eng_label})")
+    rain_tag = "rain 0.5x" if float(wx.get("precip_next_hr") or 0) >= RAIN_THRESHOLD_MM else "dry"
+    log(f"wrote {len(st)} predictions for {target:%H:%M} UTC (pace={int(pace * 100)}%, {rain_tag})")
     return len(st)
 
 
@@ -383,7 +312,7 @@ def run(trigger: str = "manual") -> None:
     now = datetime.now(timezone.utc).replace(microsecond=0)
     init_schema()
     with connect() as conn:
-        # one run at a time, even if a manual and a scheduled run overlap
+        # One run at a time, even if a manual and a scheduled run overlap
         if not conn.execute("select pg_try_advisory_lock(42)").fetchone()[0]:
             log("another run holds the lock; exiting")
             return
@@ -392,9 +321,9 @@ def run(trigger: str = "manual") -> None:
         conn.commit()
         n_scored = score(conn, now)
         conn.commit()
-        model, version, served_engine = retrain(conn, now)
+        pace, version, served_engine = calibrate_pace(conn, now)
         conn.commit()
-        n = predict(conn, now, status, wx, model, version, served_engine)
+        n = predict(conn, now, status, wx, pace, version, served_engine)
         m = conn.execute(
             """select avg(abs(served_pred - actual_bikes)), avg(abs(prior_pred - actual_bikes)),
                       avg(abs(naive_pred - actual_bikes))
@@ -409,8 +338,8 @@ def run(trigger: str = "manual") -> None:
             ) values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             (
                 now, trigger, n, n_scored, m[0], m[1], m[2],
-                version if served_engine == "ridge" else None,
-                served_engine, time.time() - t0, None,
+                version if pace > 0.0 else None,
+                served_engine, time.time() - t0, f"pace={int(pace * 100)}%",
             ),
         )
         conn.commit()

@@ -13,7 +13,7 @@ short_description: Live Mobi Vancouver bike-share rebalancing forecast
 
 # Mobi Vancouver — Live Rebalancing & Demand Forecast
 
-A live, self-correcting operational forecasting dashboard for Vancouver's **Mobi by Rogers** bike-share network. Built as a teaching portfolio project demonstrating end-to-end data integration, scheduled pipelines, honest online model evaluation, and interactive decision support.
+A live, self-correcting operational forecasting dashboard for Vancouver's **Mobi by Rogers** bike-share network. Built as a teaching portfolio project demonstrating end-to-end data integration, scheduled pipelines, transparent plain-arithmetic forecast calibration, and interactive decision support.
 
 - **Live Public Dashboard (Hugging Face Spaces):** https://huggingface.co/spaces/adnanreza/mobi-live-forecast
 - **Source Code & Scheduled Pipeline (GitHub):** https://github.com/adnanreza/mobi-live-forecast
@@ -44,9 +44,10 @@ A live, self-correcting operational forecasting dashboard for Vancouver's **Mobi
 Every 15 minutes, [`.github/workflows/refresh.yml`](.github/workflows/refresh.yml) executes [`src/pipeline.py`](src/pipeline.py):
 
 1. **Ingest:** Fetches live Mobi station status and Vancouver weather into Neon PostgreSQL.
-2. **Score:** Matches 60-minute-ahead predictions against the nearest actual snapshot (±20 min tolerance) to stay robust to GitHub Actions cron jitter. Sudden jumps of `|Δ| ≥ 8 bikes/hr` are flagged as rebalancing van events and excluded from rider-demand MAE (while still counted transparently).
-3. **Retrain & Gate:** Fits an expanding-window **Ridge regression** model predicting 60-minute bike delta (`actual − current`), evaluated on an **unseen 2-hour holdout** alongside a **naive persistence baseline** (*"same as now"*) and the **historical prior**. The Ridge model only takes over live serving once it beats the prior on unseen data.
-4. **Learning Curve:** Evaluates multiple training-window sizes on the **same unseen 2-hour holdout**, isolating genuine model improvement from time-of-day activity swings.
+2. **Score:** Matches 60-minute-ahead predictions against the nearest actual snapshot (±8 min tolerance). Sudden jumps of `|Δ| ≥ 8 bikes/hr` are flagged as rebalancing van events and separated from rider-demand error (while still disclosed alongside all rows).
+3. **Calibrate Live Pace (Zero ML):** Every 15 minutes, scores five simple ridership pace multipliers (`0%`, `25%`, `50%`, `75%`, `100%`) against the last 4 hours of real observed outcomes (with a `0.5×` rain factor whenever next-hour rainfall is `≥ 0.2 mm`) and locks in the setting with the smallest average miss:
+   $$\text{forecast} = \text{round}\big(\text{current bikes} + \text{pace} \times \text{rain factor} \times \text{typical hourly flow}\big)$$
+4. **Honest Baselines:** Every forecast is tracked alongside `"same as now"` (0% pace) and 100% historical flow on both average miss (MAE) and large-miss error (RMSE).
 5. **Serve:** Each scheduled run exports a compact JSON snapshot from Neon directly to the free **Hugging Face Static Space** ([`space/index.html`](space/index.html)), which auto-refreshes every 60 seconds with zero cold-start sleep. A full **Gradio** equivalent ([`app.py`](app.py)) is also included in the repository and queries Neon directly over HTTPS (port 443) using a dedicated read-only Postgres role (`dashboard_reader`).
 
 ---
@@ -60,6 +61,6 @@ pip install -r requirements.txt -r requirements-pipeline.txt
 
 # Set DATABASE_URL (read-write for pipeline) and DASHBOARD_DATABASE_URL (read-only for dashboard) in .env
 python src/seed_static.py     # Load City of Vancouver GIS + Mobi stations
-python src/pipeline.py        # Run one ingest -> score -> retrain -> predict cycle
+python src/pipeline.py        # Run one ingest -> score -> calibrate -> predict cycle
 python app.py                 # Launch the Gradio dashboard locally
 ```

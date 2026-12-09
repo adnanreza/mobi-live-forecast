@@ -21,7 +21,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-pipeline.txt
       - run: pip install -r requirements-pipeline.txt
-      - name: Ingest, score, retrain, predict
+      - name: Ingest, score, calibrate pace, predict
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: python src/pipeline.py "${{ github.event_name }}"

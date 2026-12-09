@@ -465,23 +465,28 @@ def build_kpi_html(bundle: dict, classified: pd.DataFrame, threshold: int) -> st
     else:
         wx_val, wx_sub = "—", "Waiting for weather"
 
-    # Active forecast engine
-    active_models = models[models["active"] == True] if not models.empty else pd.DataFrame()
+    # Active forecast pace
     clean_scored = int(acc["clean_scored"].iloc[0] or 0) if not acc.empty else 0
-    if not active_models.empty:
-        v = int(active_models.iloc[0]["version"])
-        eng_val = f"Adaptive Ridge v{v}"
-        eng_sub = f"{clean_scored:,} scored live pairs · active"
+    latest_pace = None
+    if not models.empty:
+        raw_c = models.iloc[0]["coefs"]
+        c_obj = json.loads(raw_c) if isinstance(raw_c, str) else (raw_c or {})
+        if isinstance(c_obj, dict) and "pace" in c_obj:
+            latest_pace = float(c_obj["pace"])
+    if latest_pace is not None:
+        pct = int(round(latest_pace * 100))
+        eng_val = "Same-as-Now (0%)" if pct == 0 else f"Live Pace ({pct}%)"
+        eng_sub = f"{clean_scored:,} checked · tuned every 15 min"
     else:
-        eng_val = "Historical Prior (Cold Start)"
-        eng_sub = f"{clean_scored:,} scored pairs · Ridge activates once it beats prior"
+        eng_val = "Historical Average"
+        eng_sub = f"{clean_scored:,} checked pairs · warming up"
 
     cards = [
         ("Last Live Refresh", fresh_txt, f"Auto-scheduled via GitHub Actions ({age_txt})", "#0F766E"),
         ("Vancouver Weather", wx_val, wx_sub, "#2563EB"),
         ("Bikes Available Now", f"{total_bikes:,} bikes", f"Includes {total_ebikes:,} e-bikes across {len(latest)} stations", "#0D9488"),
         (f"60-Min Risk (≤ {threshold})", f"{empty_risk} empty · {full_risk} full", "Stations projected to need rebalancing", "#DC2626" if (empty_risk + full_risk) > 0 else "#0D9488"),
-        ("Active Forecast Model", eng_val, eng_sub, "#7C3AED"),
+        ("Active Forecast", eng_val, eng_sub, "#2563EB"),
     ]
 
     items = []
@@ -508,9 +513,9 @@ def build_accuracy_kpi_html(bundle: dict) -> str:
         eta = fmt_local(next_ts) if next_ts is not None and pd.notna(next_ts) else "within 60 minutes"
         return (
             '<div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:14px 16px;color:#1E3A8A;">'
-            f'<b>Warming up (Cold Start):</b> Live predictions are already being logged every 10 minutes. '
-            f'The first 60-minute-ahead predictions will be scored against real arrivals at <b>{eta}</b>. '
-            f'Once enough scored pairs accumulate and the adaptive Ridge model beats the historical prior on an unseen 2-hour holdout, it automatically takes over.'
+            f'<b>Warming up (Cold Start):</b> Live predictions are already being logged every 15 minutes. '
+            f'The first 60-minute-ahead predictions will be checked against real arrivals at <b>{eta}</b>, '
+            f'and the live ridership pace dial (0%–100%) updates automatically every 15 minutes.'
             '</div>'
         )
 
@@ -529,7 +534,7 @@ def build_accuracy_kpi_html(bundle: dict) -> str:
         ("Historical Prior MAE", f"{mae_p:.3f} bikes", "From 4 months of Mobi trip archives", COLOR_PRIOR),
         ("Skill Score vs. Naive", f"{skill:+.1f}%", "1 − MAE_served / MAE_naive (controls for rush hour)", "#059669" if skill >= 0 else "#D97706"),
         ("Rebalancing Events Flagged", f"{reb_n:,} jumps", "|Δ| ≥ 8 bikes/hr excluded from MAE (van moves)", "#475569"),
-        ("Retrained Model Versions", f"{n_versions} versions", "Expanding-window Ridge gated on unseen holdout", "#0F766E"),
+        ("Live Pace Checks", f"{n_versions} updates", "0%–100% ridership pace tuned on last 4h", "#0F766E"),
     ]
     items = []
     for label, value, sub, accent in cards:
@@ -913,54 +918,42 @@ def make_error_over_time_chart(bundle: dict, hours: int | None) -> go.Figure:
 
 
 def make_learning_curve_chart(bundle: dict) -> go.Figure:
-    lc = bundle["learning"].copy()
-    if lc.empty:
+    models = bundle["models"].copy()
+    if models.empty:
         return _empty_fig(
-            "Self-Correction Learning Curve (Same Unseen 2-Hour Holdout)",
-            "Appears once ≥ 3 hours of scored live predictions exist so we can compare training window sizes on an identical unseen holdout.",
+            "Live Ridership Pace (0%–100%)",
+            "Populates automatically as 15-minute pace checks run.",
         )
 
+    paces = []
+    for _, row in models.iloc[::-1].iterrows():
+        c = json.loads(row["coefs"]) if isinstance(row["coefs"], str) else (row["coefs"] or {})
+        if isinstance(c, dict) and "pace" in c:
+            paces.append((row["trained_at"], round(float(c["pace"]) * 100)))
+    if not paces:
+        return _empty_fig("Live Ridership Pace (0%–100%)", "Awaiting first live pace calibration check.")
+
+    xs = [pd.Timestamp(t).tz_convert(LOCAL_TZ) for t, _ in paces]
+    ys = [v for _, v in paces]
     fig = go.Figure()
     fig.add_trace(
         go.Scatter(
-            x=lc["train_hours"],
-            y=lc["mae_model"],
+            x=xs,
+            y=ys,
             mode="lines+markers",
-            name="Adaptive Ridge Model (Unseen Holdout MAE)",
-            line={"color": COLOR_MODEL, "width": 3},
-            marker={"size": 8},
-            customdata=lc["n_train"],
-            hovertemplate="Training window: %{x:.1f} hrs (%{customdata:,} obs)<br>Holdout MAE: <b>%{y:.4f} bikes</b><extra></extra>",
+            name="Live ridership pace (%)",
+            line={"color": COLOR_MODEL, "width": 3, "shape": "hv"},
+            marker={"size": 7},
         )
     )
-    prior_val = float(lc["mae_prior"].iloc[-1])
-    naive_val = float(lc["mae_naive"].iloc[-1])
-    fig.add_hline(
-        y=prior_val,
-        line_dash="dash",
-        line_color=COLOR_PRIOR,
-        annotation_text=f"Historical Prior ({prior_val:.3f})",
-        annotation_position="top right",
-    )
-    fig.add_hline(
-        y=naive_val,
-        line_dash="dot",
-        line_color=COLOR_NAIVE,
-        annotation_text=f"Naive Baseline ({naive_val:.3f})",
-        annotation_position="bottom right",
-    )
-
     fig.update_layout(
         template="plotly_white",
         height=350,
-        title={
-            "text": "Controlled Learning Curve: More Live History → Lower Error on Same Unseen Window",
-            "font": {"size": 14},
-        },
-        xaxis_title="Hours of Live Training Data Included",
-        yaxis_title="MAE on Identical Unseen 2-Hour Holdout (bikes)",
-        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1},
-        margin={"l": 50, "r": 20, "t": 60, "b": 40},
+        title={"text": "Live Ridership Pace (0%–100% Dimmer Over Time)", "font": {"size": 14}},
+        xaxis_title="Check Time (Vancouver Local)",
+        yaxis_title="Pace (% of Typical Flow)",
+        yaxis={"range": [-6, 108], "tickvals": [0, 25, 50, 75, 100]},
+        margin={"l": 50, "r": 20, "t": 55, "b": 40},
     )
     return fig
 
@@ -968,51 +961,34 @@ def make_learning_curve_chart(bundle: dict) -> go.Figure:
 def make_feature_weights_chart(bundle: dict) -> go.Figure:
     models = bundle["models"]
     if models.empty:
-        return _empty_fig(
-            "Learned Model Feature Weights",
-            "The Ridge regression model will display its learned coefficients here after its first retrain (≥ 800 scored station-hours).",
-        )
+        return _empty_fig("Latest 5-Pace Comparison", "Appears after the first 4-hour calibration check.")
 
     latest = models.iloc[0]
-    coefs = latest["coefs"]
-    if isinstance(coefs, str):
-        coefs = json.loads(coefs)
-    s = pd.Series(coefs, dtype=float).sort_values()
+    coefs = json.loads(latest["coefs"]) if isinstance(latest["coefs"], str) else (latest["coefs"] or {})
+    ps = coefs.get("pace_scores") if isinstance(coefs, dict) else None
+    if not ps:
+        return _empty_fig("Latest 5-Pace Comparison", "Awaiting 4-hour pace scores.")
 
-    nice_names = {
-        "prior_net": "Historical Prior Net Flow",
-        "trend_30": "Recent 30-Min Trend",
-        "trend_60": "Recent 60-Min Trend",
-        "fill_ratio": "Current Dock Fill Ratio",
-        "precip_next_hr": "Forecast Rain Next Hour",
-        "temp_c": "Temperature (°C)",
-        "is_hub": "SkyTrain Hub Flag",
-        "station_bias": "Learned Station Residual Bias",
-        "hour_sin": "Time-of-Day (sin)",
-        "hour_cos": "Time-of-Day (cos)",
-    }
-    labels = [nice_names.get(k, k) for k in s.index]
-    colors = [COLOR_MODEL if v >= 0 else COLOR_EMPTY for v in s.values]
+    keys = ["0", "25", "50", "75", "100"]
+    labels = ["0% (Same-as-Now)", "25%", "50%", "75%", "100% (Full)"]
+    vals = [ps.get(k) for k in keys]
+    chosen = str(int(round(float(coefs.get("pace", 0)) * 100)))
+    colors = [COLOR_MODEL if k == chosen else COLOR_NAIVE for k in keys]
 
     fig = go.Figure(
         go.Bar(
-            x=s.values,
-            y=labels,
-            orientation="h",
+            x=labels,
+            y=vals,
             marker_color=colors,
-            hovertemplate="%{y}: <b>%{x:+.4f}</b><extra></extra>",
+            hovertemplate="%{x}: <b>%{y:.4f} bikes</b><extra></extra>",
         )
     )
     fig.update_layout(
         template="plotly_white",
         height=340,
-        title={
-            "text": f"Adaptive Ridge v{int(latest['version'])} Learned Weights (n = {int(latest['n_train']):,})",
-            "font": {"size": 14},
-        },
-        xaxis_title="Weight on Predicted 60-Min Bike Change",
-        yaxis_title="",
-        margin={"l": 10, "r": 20, "t": 50, "b": 35},
+        title={"text": f"Latest 4-Hour Pace Check (#{int(latest['version'])}) — Winner: {chosen}%", "font": {"size": 14}},
+        yaxis_title="Average Miss (bikes)",
+        margin={"l": 45, "r": 20, "t": 50, "b": 35},
     )
     return fig
 
@@ -1020,16 +996,24 @@ def make_feature_weights_chart(bundle: dict) -> go.Figure:
 def make_models_table(bundle: dict) -> pd.DataFrame:
     models = bundle["models"]
     if models.empty:
-        return pd.DataFrame(columns=["Version", "Trained (Local)", "Train Rows", "Holdout MAE", "Prior MAE", "Naive MAE", "Active?", "Decision"])
+        return pd.DataFrame(columns=["Check", "Time (Local)", "Rows Checked", "Chosen Pace", "Live Miss", "100% Hist.", "Same-as-Now", "Decision"])
+
+    def _pace_str(raw_c):
+        c = json.loads(raw_c) if isinstance(raw_c, str) else (raw_c or {})
+        if isinstance(c, dict) and "pace" in c:
+            pct = int(round(float(c["pace"]) * 100))
+            return "0% (Same-as-Now)" if pct == 0 else f"{pct}%"
+        return "—"
+
     return pd.DataFrame(
         {
-            "Version": models["version"].map(lambda v: f"v{int(v)}"),
-            "Trained (Local)": models["trained_at"].map(fmt_short),
-            "Train Rows": models["n_train"].astype(int),
-            "Holdout MAE": models["holdout_mae"].map(lambda x: f"{x:.3f}" if pd.notna(x) else "—"),
-            "Prior MAE": models["holdout_prior_mae"].map(lambda x: f"{x:.3f}" if pd.notna(x) else "—"),
-            "Naive MAE": models["holdout_naive_mae"].map(lambda x: f"{x:.3f}" if pd.notna(x) else "—"),
-            "Active?": models["active"].map(lambda a: "Active" if a else "Shadow"),
+            "Check": models["version"].map(lambda v: f"#{int(v)}"),
+            "Time (Local)": models["trained_at"].map(fmt_short),
+            "Rows Checked": models["n_train"].astype(int),
+            "Chosen Pace": models["coefs"].map(_pace_str),
+            "Live Miss": models["holdout_mae"].map(lambda x: f"{x:.3f}" if pd.notna(x) else "—"),
+            "100% Hist.": models["holdout_prior_mae"].map(lambda x: f"{x:.3f}" if pd.notna(x) else "—"),
+            "Same-as-Now": models["holdout_naive_mae"].map(lambda x: f"{x:.3f}" if pd.notna(x) else "—"),
             "Decision": models["note"].fillna(""),
         }
     )
@@ -1038,16 +1022,16 @@ def make_models_table(bundle: dict) -> pd.DataFrame:
 def make_runs_table(bundle: dict) -> pd.DataFrame:
     runs = bundle["runs"]
     if runs.empty:
-        return pd.DataFrame(columns=["Run Time (Local)", "Trigger", "Stations", "Scored", "Served MAE", "Naive MAE", "Engine", "Duration (s)"])
+        return pd.DataFrame(columns=["Run Time (Local)", "Trigger", "Stations", "Checked", "Avg Miss", "Same-as-Now", "Forecast", "Duration (s)"])
     return pd.DataFrame(
         {
             "Run Time (Local)": runs["run_ts"].map(fmt_short),
             "Trigger": runs["trigger"].fillna(""),
             "Stations": runs["n_stations"].fillna(0).astype(int),
-            "Scored": runs["n_scored"].fillna(0).astype(int),
-            "Served MAE": runs["mae_model"].map(lambda x: f"{x:.3f}" if pd.notna(x) else "—"),
-            "Naive MAE": runs["mae_naive"].map(lambda x: f"{x:.3f}" if pd.notna(x) else "—"),
-            "Engine": runs["served_version"].map(lambda v: f"Ridge v{int(v)}" if pd.notna(v) else "Prior"),
+            "Checked": runs["n_scored"].fillna(0).astype(int),
+            "Avg Miss": runs["mae_model"].map(lambda x: f"{x:.3f}" if pd.notna(x) else "—"),
+            "Same-as-Now": runs["mae_naive"].map(lambda x: f"{x:.3f}" if pd.notna(x) else "—"),
+            "Forecast": runs["served_version"].map(lambda v: f"Live Pace (#{int(v)})" if pd.notna(v) else "Same-as-Now (0%)"),
             "Duration (s)": runs["duration_s"].map(lambda x: f"{x:.1f}s" if pd.notna(x) else "—"),
         }
     )

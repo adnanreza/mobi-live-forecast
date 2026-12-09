@@ -49,12 +49,11 @@ All four external sources are ingested into **one PostgreSQL database (Neon)** s
 
 ### How the Self-Correcting Forecast Loop Works
 
-1. **Scheduled Refresh (GitHub Actions):** Runs every 15 minutes via scheduled trigger, plus on-demand `workflow_dispatch`.
-2. **Timestamp-Matched Scoring:** Matches 60-minute-ahead forecasts to the nearest actual snapshot (±20 min window), so delayed or skipped cron ticks never corrupt accuracy metrics.
-3. **Honest Baseline & Gating:** Every forecast is scored alongside a **naive persistence baseline** (*"same as now"*) and the **historical prior**. The adaptive **Ridge regression** model retrains on an expanding window of live data and **only activates once it beats the prior on an unseen 2-hour holdout**.
-4. **Controlled Learning Curve:** Because raw MAE rises during rush hour and drops overnight, we evaluate multiple training-window sizes on the **same unseen 2-hour holdout** — isolating true learning from time-of-day activity.
-5. **Rebalancing Outlier Flagging:** Sudden jumps of `|Δ| ≥ 8 bikes/hr` indicate Mobi rebalancing vans rather than rider demand; they are flagged and excluded from rider-demand MAE (and counted transparently).
-6. **Least-Privilege Live Serving:** This Hugging Face Space queries Neon over **HTTPS (port 443)** using a dedicated **read-only Postgres role** (`dashboard_reader`).
+1. **Scheduled Refresh (GitHub Actions):** Runs every 15 minutes via Cloudflare Worker `workflow_dispatch` (:00/:15/:30/:45), with a Postgres advisory lock preventing overlaps.
+2. **Timestamp-Matched Scoring:** Matches 60-minute-ahead forecasts to the nearest actual snapshot (±8 min window) and rounds predictions to whole bikes.
+3. **Live Ridership Pace (Zero ML):** Every 15 minutes, checks five simple pace settings (`0%`, `25%`, `50%`, `75%`, `100%`) against the last 4 hours of real bike counts (with a `0.5×` rain factor when rain `≥ 0.2 mm` is forecast) and serves whichever setting had the smallest average miss.
+4. **Rebalancing Outlier Flagging:** Sudden jumps of `|Δ| ≥ 8 bikes/hr` indicate Mobi rebalancing vans rather than rider demand; they are flagged and separated from rider-demand error (and disclosed transparently).
+5. **Least-Privilege Live Serving:** This Gradio app queries Neon over **HTTPS (port 443)** using a dedicated **read-only Postgres role** (`dashboard_reader`).
 """
 
 CUSTOM_CSS = """
@@ -257,13 +256,13 @@ def build_demo() -> gr.Blocks:
                 pva_plot = gr.Plot(label="Predicted (+60m) vs. Actual Bikes")
 
                 with gr.Row():
-                    err_plot = gr.Plot(label="Hourly MAE vs. Baselines + Weather")
-                    lc_plot = gr.Plot(label="Self-Correction Learning Curve")
+                    err_plot = gr.Plot(label="Hourly Miss vs. Baselines + Rain")
+                    lc_plot = gr.Plot(label="Live Ridership Pace (0%–100%) Over Time")
 
                 with gr.Row():
-                    weights_plot = gr.Plot(label="Learned Feature Weights", scale=1)
+                    weights_plot = gr.Plot(label="Latest 5-Pace Comparison (Last 4h)", scale=1)
                     models_table = gr.Dataframe(
-                        label="Model Retrain & Holdout Gating Log",
+                        label="Recent 15-Minute Pace Calibration Log",
                         interactive=False,
                         scale=1,
                     )

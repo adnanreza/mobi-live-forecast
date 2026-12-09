@@ -654,7 +654,7 @@
       <div class="nav-right">
         <nav class="nav-tabs" aria-label="Dashboard sections">
           <button class="nav-tab active" data-tab="ops">Operations</button>
-          <button class="nav-tab" data-tab="acc">Accuracy &amp; Learning</button>
+          <button class="nav-tab" data-tab="acc">Accuracy &amp; Pace</button>
           <button class="nav-tab" data-tab="arch">Sources &amp; Pipeline</button>
         </nav>
         <div class="nav-tools">
@@ -838,9 +838,9 @@
           <div>
             <div class="section-head" style="margin-bottom: 8px; min-height: 70px; align-items: flex-start;">
               <div>
-                <div class="eyebrow">Self-Correction Over Time</div>
-                <h2>Unseen 2-hr error across live updates</h2>
-                <p class="section-note">Every 15-minute update tests on the latest unseen 2 hours before deciding which forecast serves live.</p>
+                <div class="eyebrow">Live Prediction Correction</div>
+                <h2>Ridership pace dial (0%–100%) over time</h2>
+                <p class="section-note">Every 15 minutes we check the last 4 hours and adjust the dial — high during commutes, low during rain or quiet nights.</p>
               </div>
             </div>
             <div class="plot-frame"><div id="sc-plot" style="height: 300px;"></div></div>
@@ -848,55 +848,42 @@
         </div>
       </section>
 
-      <!-- Collapsible Technical Diagnostics (collapsed by default so Tab 2 stays light & plain-English) -->
+      <!-- Collapsible Calibration Details (collapsed by default so Tab 2 stays light & plain-English) -->
       <details class="diag-drawer" id="tech-diag">
         <summary>
-          <span>Technical Diagnostics — Learning Curve, Standardized Model Weights &amp; Retrain Log</span>
+          <span>Calibration Details — Latest 5-Pace Check &amp; 15-Min Update Log</span>
           <span class="chev">▸</span>
         </summary>
         <div class="diag-body">
-          <div class="split-eq" style="margin-bottom: 18px;">
-            <div>
-              <div class="section-head" style="margin-bottom: 8px;">
-                <div>
-                  <div class="eyebrow">Controlled Learning Curve</div>
-                  <h2>Same unseen 2-hr window, growing history</h2>
-                  <p class="section-note">Holds the unseen 2-hour test window fixed while expanding strictly past training hours.</p>
-                </div>
+          <div style="margin-bottom: 18px;">
+            <div class="section-head" style="margin-bottom: 8px;">
+              <div>
+                <div class="eyebrow">Latest 4-Hour Dimmer Check</div>
+                <h2 id="pace-bars-heading">Average miss across the 5 pace settings (0%–100%)</h2>
+                <p class="section-note">Every 15 minutes we score all 5 settings on the last 4 hours of real bike counts (plus 0.5× rain damping when rain ≥ 0.2 mm) and lock in the lowest miss.</p>
               </div>
-              <div class="plot-frame"><div id="lc-plot" style="height: 290px;"></div></div>
             </div>
-            <div>
-              <div class="section-head" style="margin-bottom: 8px;">
-                <div>
-                  <div class="eyebrow">Model Interpretability</div>
-                  <h2 id="weights-heading">Standardized Ridge weights (effect per 1 SD)</h2>
-                  <p class="section-note" id="weights-subtitle">Clues are put on the same scale so bar lengths are comparable. Hover for raw-unit effects.</p>
-                </div>
-              </div>
-              <div class="plot-frame"><div id="weights-plot" style="height: 290px;"></div></div>
-            </div>
+            <div class="plot-frame"><div id="pace-bars-plot" style="height: 250px;"></div></div>
           </div>
 
           <div class="section-head" style="margin-bottom: 8px;">
             <div>
-              <div class="eyebrow">Safety Gate Audit Log</div>
-              <h2>Retrained model versions</h2>
-              <p class="section-note">Every 15-minute update compares Same-as-Now, Historical Average, and Adaptive Ridge on unseen hours — switching only after winning by ≥ 1% twice in a row.</p>
+              <div class="eyebrow">Live Calibration Audit Log</div>
+              <h2>Recent 15-minute pace checks</h2>
+              <p class="section-note">Each update tests 0%, 25%, 50%, 75%, and 100% of typical hourly flow against the last 4 hours of actual arrivals — zero peeking ahead.</p>
             </div>
           </div>
           <div class="table-wrap" style="max-height: 320px; margin-bottom: 12px;">
             <table>
               <thead>
                 <tr>
-                  <th><span class="tip" tabindex="0" data-tip="Sequential model update trained on expanding live history in Neon PostgreSQL.">Version</span></th>
-                  <th><span class="tip" tabindex="0" data-tip="Vancouver local time when this update finished.">Trained (Local)</span></th>
-                  <th><span class="tip" tabindex="0" data-tip="Clean station-hours used for training (excluding van jumps).">Train Rows</span></th>
-                  <th><span class="tip" tabindex="0" style="text-transform:none;" data-tip="Safety-brake penalty (L2 α) chosen automatically by time-series cross-validation.">α (L2)</span></th>
-                  <th><span class="tip" tabindex="0" data-tip="Average miss (MAE, bikes) of the adaptive model on the unseen 2-hour test window.">Adaptive MAE</span></th>
-                  <th><span class="tip" tabindex="0" data-tip="Average miss (MAE) of the 4-month historical average on that same unseen window.">Hist. Avg MAE</span></th>
-                  <th><span class="tip" tabindex="0" data-tip="Average miss (MAE) of guessing 'same as now' on that same unseen window.">Same-as-Now</span></th>
-                  <th><span class="tip" tabindex="0" data-tip="Which forecast won the safety gate and served live after this update.">Served</span></th>
+                  <th><span class="tip" tabindex="0" data-tip="Sequential 15-minute calibration update logged in Neon PostgreSQL.">Check</span></th>
+                  <th><span class="tip" tabindex="0" data-tip="Vancouver local time when this 15-minute check finished.">Time (Local)</span></th>
+                  <th><span class="tip" tabindex="0" data-tip="Clean station-hours from the last 4 hours checked (excluding van jumps).">Rows Checked</span></th>
+                  <th><span class="tip" tabindex="0" data-tip="Winning ridership pace setting (0%–100%) locked in for the next hour.">Chosen Pace</span></th>
+                  <th><span class="tip" tabindex="0" data-tip="Average miss (bikes) of the winning pace on the last 4 hours. Lower is better.">Live Miss</span></th>
+                  <th><span class="tip" tabindex="0" data-tip="Average miss of using 100% of the 4-month historical average without adjustment.">100% Hist.</span></th>
+                  <th><span class="tip" tabindex="0" data-tip="Average miss of guessing 'same as now' (0% pace) on those same 4 hours.">Same-as-Now</span></th>
                   <th>Decision Note</th>
                 </tr>
               </thead>
@@ -933,9 +920,9 @@
             <p>Single shared database holding station maps, live snapshots, past guesses, actual arrivals, and update logs.</p>
           </div>
           <div class="step-col">
-            <span class="eyebrow">04 · Check &amp; Learn</span>
-            <h3>Safe self-correction</h3>
-            <p>Grades 1-hour-old guesses against real bike counts, flags van drops, and updates behind a safety gate.</p>
+            <span class="eyebrow">04 · Check &amp; Adjust</span>
+            <h3>Live pace dimmer</h3>
+            <p>Grades 1-hour-old guesses against real bike counts, flags van drops, and tunes the ridership pace (0%–100%).</p>
           </div>
           <div class="step-col">
             <span class="eyebrow">05 · Publish</span>
@@ -1008,8 +995,8 @@
           </div>
         </div>
         <ul class="method-list">
-          <li><strong>Round to whole bikes</strong>Over half of hourly bike counts stay unchanged. Rounding predictions to whole bikes aligns with discrete docks and improves average miss (MAE) without peeking at answers, while big-miss error (RMSE) tracks surprises that strand riders.</li>
-          <li><strong>Future-only testing &amp; safety gate</strong>Past training data is strictly separated from the unseen 2-hour test window. A safety gate compares Same-as-Now, Historical Average, and the Adaptive Model — only switching after winning twice in a row.</li>
+          <li><strong>Round to whole bikes</strong>Over half of hourly bike counts stay unchanged. Rounding forecasts to whole bikes aligns with discrete docks and improves average miss (MAE) without peeking at answers, while big-miss error (RMSE) tracks surprises that strand riders.</li>
+          <li><strong>Past-only 4-hour pace check + rain rule</strong>Every 15 minutes we test five simple pace settings (<code>0%–100%</code>) strictly on already-observed outcomes from the last 4 hours (plus a <code>0.5×</code> rain factor when rain ≥ 0.2 mm is forecast) — pure arithmetic, zero peeking ahead.</li>
           <li><strong>Separating vans from riders</strong>Sudden 1-hour swings of <code>±8 bikes</code> usually come from Mobi vans moving stock, not riders. They are flagged as outliers — and Tab 2 reports accuracy both with and without them side by side.</li>
           <li><strong>Strict ±8-minute timestamp match</strong>Because runs fire reliably every 15 minutes, predictions only score against actual bike counts captured within ±8 minutes of the 60-minute target.</li>
         </ul>
@@ -1032,7 +1019,7 @@
                 <th><span class="tip" tabindex="0" data-tip="Number of 1-hour-old predictions checked against newly arrived actual bike counts.">Checked</span></th>
                 <th><span class="tip" tabindex="0" data-tip="Average miss (in bikes) of the live forecast on this run's checked batch. Lower is better.">Avg Miss</span></th>
                 <th><span class="tip" tabindex="0" data-tip="Average miss of simply guessing 'same number of bikes as 1 hour ago' on this same batch.">Same-as-Now</span></th>
-                <th><span class="tip" tabindex="0" data-tip="Which forecast served live predictions during this run: Historical Average, Same-as-Now (Quiet), or Adaptive Model.">Forecast</span></th>
+                <th><span class="tip" tabindex="0" data-tip="Active live pace setting used for this run's 60-minute forecasts (0% = Same-as-Now through 100% of typical hourly flow).">Forecast Pace</span></th>
                 <th><span class="tip" tabindex="0" data-tip="Total end-to-end runtime of this automated update in seconds.">Duration</span></th>
               </tr>
             </thead>
@@ -1061,19 +1048,6 @@
       55: "Dense drizzle", 61: "Light rain", 63: "Moderate rain", 65: "Heavy rain",
       71: "Light snow", 80: "Showers", 81: "Mod. showers", 82: "Heavy showers"
     };
-    const WEIGHT_LABELS = {
-      prior_net: "Historical prior net flow",
-      trend_30: "Recent 30-min trend",
-      trend_60: "Recent 60-min trend",
-      fill_ratio: "Current dock fill ratio",
-      precip_next_hr: "Forecast rain next hr",
-      temp_c: "Temperature (°C)",
-      is_hub: "SkyTrain hub flag",
-      station_bias: "Station residual bias",
-      hour_sin: "Time of day (sin)",
-      hour_cos: "Time of day (cos)"
-    };
-
     let DATA = null;
     let SCOPE_INITIALIZED = false;
 
@@ -1083,20 +1057,22 @@
       ));
     }
 
-    function fmtAlpha(a) {
-      if (a == null || Number.isNaN(Number(a))) return "—";
-      const n = Number(a);
-      return n >= 10 ? n.toFixed(1) : n >= 1 ? n.toFixed(2) : n.toFixed(3);
-    }
-
     function fmtSignedInt(v) {
       const n = Math.round(v);
       return `${n > 0 ? "+" : ""}${n}`;
     }
 
-    function engineLabel(engine, version) {
-      if (engine === "ridge") return version != null ? `Adaptive Model v${version}` : "Adaptive Model";
-      if (engine === "naive") return "Same-as-Now (Quiet)";
+    function paceLabel(pace, engine, note) {
+      if (pace != null && !Number.isNaN(Number(pace))) {
+        const pct = Math.round(Number(pace) * 100);
+        return pct === 0 ? "Same-as-Now (0%)" : `Live Pace (${pct}%)`;
+      }
+      if (note && /pace=\d+%/.test(note)) {
+        const m = note.match(/pace=(\d+)%/);
+        const pct = parseInt(m[1], 10);
+        return pct === 0 ? "Same-as-Now (0%)" : `Live Pace (${pct}%)`;
+      }
+      if (engine === "naive") return "Same-as-Now (0%)";
       return "Historical Average";
     }
 
@@ -1262,25 +1238,26 @@
       const emptyN = all.filter(s => s.status === "Empty Risk").length;
       const fullN = all.filter(s => s.status === "Full Risk").length;
 
-      const servedEngine = meta.served_engine || ((DATA.models || []).find(m => m.active) ? "ridge" : "prior");
-      const servedVer = meta.served_version ?? ((DATA.models || []).find(m => m.active)?.version ?? null);
+      const servedEngine = meta.served_engine || "pace";
+      const servedPace = meta.served_pace ?? (DATA.models?.[0]?.pace ?? null);
+      const rainDamped = Boolean(meta.rain_damped);
       const cleanN = DATA.accuracy?.clean_scored || 0;
-      const engVal = engineLabel(servedEngine, servedVer);
-      const engSub = servedEngine === "ridge"
-        ? `${cleanN.toLocaleString()} checked · active`
-        : servedEngine === "naive"
-          ? `${cleanN.toLocaleString()} checked · rain/quiet mode`
-          : `${cleanN.toLocaleString()} checked · 4-mo trip avg`;
+      const engVal = paceLabel(servedPace, servedEngine);
+      const engSub = (servedPace === 0 || servedEngine === "naive")
+        ? `${cleanN.toLocaleString()} checked · quiet/rain mode`
+        : rainDamped
+          ? `${cleanN.toLocaleString()} checked · rain 0.5× active`
+          : `${cleanN.toLocaleString()} checked · dry weather`;
 
       const wxVal = wx ? `${wx.temp_c.toFixed(1)}°C · ${WMO[wx.code] || "Mixed"}` : "—";
       const wxSub = wx ? `Next hr ${(wx.precip_next_hr || 0).toFixed(1)} mm · wind ${Math.round(wx.wind_kmh || 0)} km/h` : "Waiting for weather";
 
       const cells = [
         ["Last Refresh", ageMin !== null ? `${ageMin} min ago` : "—", fmtLocal(snapTs, true), "", "Time since GitHub Actions last pulled live Mobi & weather feeds into Neon PostgreSQL and refreshed this page."],
-        ["Vancouver Weather", wxVal, wxSub, "", "Current Vancouver conditions from Open-Meteo plus forecasted rainfall over the next 60 minutes."],
+        ["Vancouver Weather", wxVal, wxSub, "", "Current Vancouver conditions from Open-Meteo plus forecasted rainfall over the next 60 minutes (≥ 0.2 mm halves typical commuter flow)."],
         ["Bikes Available", `${totalBikes.toLocaleString()}`, `${totalEbikes.toLocaleString()} e-bikes · ${all.length} stations`, "", "Total ready-to-ride classic bikes and e-bikes currently docked across all active Mobi stations."],
         [`60-Min Risk (≤ ${thresh})`, `${emptyN} empty · ${fullN} full`, "Projected rebalancing alerts", (emptyN + fullN) > 0 ? "danger" : "", `Docking stations projected to drop to ≤ ${thresh} bikes (empty risk) or ≤ ${thresh} open docks (full risk) in 60 minutes.`],
-        ["Active Forecast", engVal, engSub, "accent", "Automatically serves whichever method is most accurate on the latest unseen 2 hours: Historical Average, Same-as-Now (during quiet/rainy hours), or the background Adaptive Model."]
+        ["Active Forecast", engVal, engSub, "accent", "Plain-arithmetic forecast: current bikes + Live Pace (0%–100%, tuned on the last 4 hours) × rain factor (0.5× when rain ≥ 0.2 mm) × 4-month typical hourly flow, rounded to whole bikes."]
       ];
       document.getElementById("kpi-strip").innerHTML = cells.map(([l, v, s, cls, tip]) => `
         <div class="kpi-cell">
@@ -1419,7 +1396,7 @@
               "<b>%{customdata[0]}</b><br>" +
               "%{customdata[1]} · SkyTrain: %{customdata[2]} (%{customdata[3]}m)<br>" +
               "Now: %{customdata[4]} / %{customdata[6]} bikes (%{customdata[7]}% full · %{customdata[5]} e-bikes)<br>" +
-              "Historical flow (prior_net): %{customdata[8]} bikes/hr<br>" +
+              "Typical hourly flow: %{customdata[8]} bikes/hr<br>" +
               "Forecast (+60m): <b>%{customdata[9]} bikes</b><br>" +
               "Action: <b>%{customdata[10]}</b><extra></extra>"
           });
@@ -1517,13 +1494,13 @@
       } else {
         const maeSkill = acc.mae_naive > 0 ? (1 - acc.mae_served / acc.mae_naive) * 100 : 0;
         const rmseSkill = acc.rmse_naive > 0 ? (1 - acc.rmse_served / acc.rmse_naive) * 100 : 0;
-        const servedEng = engineLabel(meta.served_engine || "prior", meta.served_version);
+        const servedEng = paceLabel(meta.served_pace ?? models[0]?.pace, meta.served_engine || "pace");
 
         const cells = [
           ["Average Miss", `${acc.mae_served.toFixed(3)} bikes`, `${servedEng} · ${acc.clean_scored.toLocaleString()} checked`, "accent", "Mean Absolute Error (MAE): average difference |predicted − actual| across all clean station-hours. Lower is better."],
           ["Same-as-Now Miss", `${acc.mae_naive.toFixed(3)} bikes`, "Simple 'no change in 60m' guess", "", "Baseline error of simply guessing 'same number of bikes as an hour ago'. Over half of hourly counts don't change, making this a tough benchmark."],
           ["Better Than Baseline", `${maeSkill >= 0 ? "+" : ""}${maeSkill.toFixed(1)}% avg`, `${rmseSkill >= 0 ? "+" : ""}${rmseSkill.toFixed(1)}% fewer big misses (RMSE)`, maeSkill >= 0 ? "accent" : "danger", "Skill Score vs. Same-as-Now: positive means our forecast beats the no-change guess on both average miss (MAE) and big misses that strand riders (RMSE)."],
-          ["Sudden Jumps (±8/hr)", `${acc.rebalance_events.toLocaleString()}`, `Likely vans · ${models.length} live updates`, "", "Sudden 1-hour swings of 8+ bikes usually come from Mobi rebalancing vans loading or unloading stock rather than riders; excluded above and disclosed in full below."]
+          ["Sudden Jumps (±8/hr)", `${acc.rebalance_events.toLocaleString()}`, `Likely vans · ${models.length} pace checks`, "", "Sudden 1-hour swings of 8+ bikes usually come from Mobi rebalancing vans loading or unloading stock rather than riders; excluded above and disclosed in full below."]
         ];
         const allLine = acc.all_mae_served != null
           ? `<div class="disclosure-line">
@@ -1659,128 +1636,97 @@
         }), { responsive: true });
       }
 
-      // 3. Controlled Learning Curve (full-width baseline shapes work cleanly even with 1 point)
-      const lc = DATA.learning_curve || [];
-      if (!lc.length) {
-        emptyPlot("lc-plot", "Awaiting ≥ 3 hours of scored history", "Evaluates increasing purged training windows on the same unseen 2-hour holdout.");
+      // 3. Live Ridership Pace Over Time (0%–100% dimmer switch)
+      const histPaces = [...models]
+        .filter(m => m.pace != null && new Date(m.trained_at).getTime() >= cutoffMs)
+        .reverse();
+      if (!histPaces.length) {
+        emptyPlot("sc-plot", "Awaiting live pace checks", "Plots the live ridership pace dial (0%–100%) across every 15-minute update.");
       } else {
-        const pVal = lc[lc.length - 1].prior;
-        const nVal = lc[lc.length - 1].naive;
-        Plotly.react("lc-plot", [
+        const px = histPaces.map(m => toLocalIso(m.trained_at));
+        const py = histPaces.map(m => Math.round(Number(m.pace) * 100));
+        Plotly.react("sc-plot", [
           {
-            type: "scatter", mode: "lines+markers", name: "Adaptive RidgeCV (unseen holdout)",
-            x: lc.map(r => r.hours), y: lc.map(r => r.model), customdata: lc.map(r => r.n),
-            line: { color: p.accent, width: 2.8 }, marker: { size: 8 },
-            hovertemplate: "Purged training history: %{x:.2f} hrs (%{customdata:,} obs)<br>Holdout MAE: <b>%{y:.4f} bikes</b><extra></extra>"
+            type: "scatter",
+            mode: "lines+markers",
+            name: "Live ridership pace (%)",
+            x: px,
+            y: py,
+            line: { color: p.accent, width: 2.6, shape: "hv" },
+            marker: { size: 6, color: py.map(v => v === 0 ? p.muted2 : p.accent) },
+            customdata: histPaces.map(m => [
+              m.version,
+              m.holdout_mae != null ? m.holdout_mae.toFixed(3) : "—",
+              m.holdout_naive_mae != null ? m.holdout_naive_mae.toFixed(3) : "—",
+              m.n_train
+            ]),
+            hovertemplate:
+              "<b>Check #%{customdata[0]}</b><br>" +
+              "Live pace: <b>%{y}%</b><br>" +
+              "4-hr avg miss: %{customdata[1]} bikes (Same-as-Now: %{customdata[2]})<br>" +
+              "Rows checked: %{customdata[3]:,}<extra></extra>"
           }
         ], baseLayout(p, {
-          xaxis: { title: { text: "Hours of live training history", font: { size: 11.5, color: p.muted } }, gridcolor: p.grid, rangemode: "tozero", tickfont: { color: p.muted, size: 11 } },
-          yaxis: { title: { text: "MAE on identical unseen 2-hr holdout", font: { size: 11.5, color: p.muted } }, gridcolor: p.grid, tickfont: { color: p.muted, size: 11 } },
-          shapes: [
-            { type: "line", xref: "paper", x0: 0, x1: 1, y0: pVal, y1: pVal, line: { color: p.muted, width: 1.6, dash: "dash" } },
-            { type: "line", xref: "paper", x0: 0, x1: 1, y0: nVal, y1: nVal, line: { color: p.muted2, width: 1.6, dash: "dot" } }
-          ],
-          annotations: [
-            { xref: "paper", x: 0.99, y: pVal, xanchor: "right", yanchor: "bottom", showarrow: false, text: `Historical Prior (${pVal.toFixed(3)})`, font: { size: 10.5, color: p.muted, family: "JetBrains Mono, monospace" } },
-            { xref: "paper", x: 0.99, y: nVal, xanchor: "right", yanchor: "top", showarrow: false, text: `Naive Baseline (${nVal.toFixed(3)})`, font: { size: 10.5, color: p.muted2, family: "JetBrains Mono, monospace" } }
-          ],
-          margin: { l: 54, r: 16, t: 36, b: 42 }
-        }), { responsive: true });
-      }
-
-      // 4. Self-Correction Over Time (Holdout MAE across retrained model versions)
-      const histModels = [...models]
-        .filter(m => m.holdout_mae != null)
-        .reverse();
-      if (!histModels.length) {
-        emptyPlot("sc-plot", "Awaiting holdout evaluations", "Plots holdout MAE across every 15-minute retrain once ≥ 3 hours of data accumulate.");
-      } else {
-        const mx = histModels.map(m => toLocalIso(m.trained_at));
-        const activeM = histModels.filter(m => m.active);
-        const shadowM = histModels.filter(m => !m.active);
-        const scTraces = [
-          {
-            type: "scatter", mode: "lines", name: "Naive holdout MAE",
-            x: mx, y: histModels.map(m => m.holdout_naive_mae),
-            line: { color: p.muted2, width: 1.6, dash: "dot" }
+          xaxis: { title: { text: "Check time (Vancouver local)", font: { size: 11.5, color: p.muted } }, gridcolor: p.grid, tickfont: { color: p.muted, size: 11 } },
+          yaxis: {
+            title: { text: "Ridership pace (% of typical flow)", font: { size: 11.5, color: p.muted } },
+            range: [-6, 108],
+            tickvals: [0, 25, 50, 75, 100],
+            ticktext: ["0%", "25%", "50%", "75%", "100%"],
+            gridcolor: p.grid,
+            tickfont: { color: p.muted, size: 11 }
           },
-          {
-            type: "scatter", mode: "lines", name: "Historical Prior holdout MAE",
-            x: mx, y: histModels.map(m => m.holdout_prior_mae),
-            line: { color: p.muted, width: 1.8, dash: "dash" }
-          },
-          {
-            type: "scatter", mode: "lines", name: "RidgeCV holdout MAE",
-            x: mx, y: histModels.map(m => m.holdout_mae),
-            line: { color: p.accent, width: 2.4 },
-            hoverinfo: "skip"
-          }
-        ];
-        if (shadowM.length) {
-          scTraces.push({
-            type: "scatter", mode: "markers", name: "Ridge (SHADOW)",
-            x: shadowM.map(m => toLocalIso(m.trained_at)),
-            y: shadowM.map(m => m.holdout_mae),
-            customdata: shadowM.map(m => [m.version, m.n_train, fmtAlpha(m.alpha), (m.served_engine || "prior").toUpperCase()]),
-            marker: { size: 8, color: p.paper, line: { color: p.accent, width: 2 } },
-            hovertemplate: "<b>v%{customdata[0]} (SHADOW)</b><br>Ridge MAE: %{y:.3f} bikes<br>n=%{customdata[1]:,} · α=%{customdata[2]} · Served: %{customdata[3]}<extra></extra>"
-          });
-        }
-        if (activeM.length) {
-          scTraces.push({
-            type: "scatter", mode: "markers", name: "Ridge (ACTIVE)",
-            x: activeM.map(m => toLocalIso(m.trained_at)),
-            y: activeM.map(m => m.holdout_mae),
-            customdata: activeM.map(m => [m.version, m.n_train, fmtAlpha(m.alpha)]),
-            marker: { size: 9, color: p.accent, line: { color: p.ink, width: 1 } },
-            hovertemplate: "<b>v%{customdata[0]} (ACTIVE)</b><br>Ridge MAE: %{y:.3f} bikes<br>n=%{customdata[1]:,} · α=%{customdata[2]}<extra></extra>"
-          });
-        }
-        Plotly.react("sc-plot", scTraces, baseLayout(p, {
-          xaxis: { title: { text: "Retrain time (Vancouver local)", font: { size: 11.5, color: p.muted } }, gridcolor: p.grid, tickfont: { color: p.muted, size: 11 } },
-          yaxis: { title: { text: "Unseen 2-hr holdout MAE (bikes)", font: { size: 11.5, color: p.muted } }, gridcolor: p.grid, tickfont: { color: p.muted, size: 11 } },
           hovermode: "x unified",
-          margin: { l: 54, r: 16, t: 36, b: 42 }
+          margin: { l: 58, r: 16, t: 28, b: 42 }
         }), { responsive: true });
       }
 
-      // 5. Standardized Feature Weights & Models Table
-      if (!models.length) {
-        emptyPlot("weights-plot", "Awaiting first retrain (≥ 800 scored rows)", "Standardized RidgeCV weights appear automatically after the first live retrain.");
-        document.getElementById("models-tbody").innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:16px;">No retrains yet — collecting initial scored observations.</td></tr>`;
+      // 4. Collapsible Drawer: Latest 5-Pace Comparison Bar Chart + Audit Log Table
+      const latestWithScores = models.find(m => m.pace_scores && Object.keys(m.pace_scores).length);
+      if (!latestWithScores) {
+        emptyPlot("pace-bars-plot", "Awaiting 4-hour pace check", "Shows average miss across 0%, 25%, 50%, 75%, and 100% pace once enough recent hours arrive.");
       } else {
-        const latest = models[0];
-        const alphaTxt = latest.alpha != null ? ` · α = ${fmtAlpha(latest.alpha)} chosen by time-series CV` : "";
-        document.getElementById("weights-heading").textContent = `Standardized Ridge weights (effect per 1 SD)${alphaTxt}`;
-        const pairs = Object.entries(latest.coefs || {}).sort((a, b) => a[1] - b[1]);
-        const rawMap = latest.coefs_raw || {};
-        Plotly.react("weights-plot", [{
-          type: "bar", orientation: "h",
-          x: pairs.map(x => x[1]),
-          y: pairs.map(x => WEIGHT_LABELS[x[0]] || x[0]),
-          customdata: pairs.map(x => rawMap[x[0]] != null ? `${rawMap[x[0]] >= 0 ? "+" : ""}${Number(rawMap[x[0]]).toFixed(4)} per raw unit` : "—"),
-          marker: { color: pairs.map(x => x[1] >= 0 ? p.accent : p.empty) },
-          hovertemplate: "<b>%{y}</b><br>Standardized: <b>%{x:+.4f} bikes / 1 SD</b><br>Raw unit effect: %{customdata}<extra></extra>"
+        const order = ["0", "25", "50", "75", "100"];
+        const labels = ["0% (Same-as-Now)", "25%", "50%", "75%", "100% (Full Flow)"];
+        const vals = order.map(k => latestWithScores.pace_scores[k] ?? null);
+        const chosenPct = String(Math.round(Number(latestWithScores.pace) * 100));
+        const validVals = vals.filter(v => v != null);
+        const yMin = validVals.length ? Math.max(0, Math.min(...validVals) - 0.015) : 0;
+        const yMax = validVals.length ? Math.max(...validVals) + 0.015 : 0.5;
+        document.getElementById("pace-bars-heading").textContent =
+          `Latest 4-hour check (#${latestWithScores.version}, ${latestWithScores.n_train.toLocaleString()} rows) — winner: ${chosenPct}%`;
+        Plotly.react("pace-bars-plot", [{
+          type: "bar",
+          x: labels,
+          y: vals,
+          marker: { color: order.map(k => k === chosenPct ? p.accent : p.muted2) },
+          text: vals.map(v => v != null ? v.toFixed(4) : ""),
+          textposition: "outside",
+          textfont: { family: "JetBrains Mono, monospace", size: 11, color: p.ink },
+          hovertemplate: "<b>%{x}</b><br>4-hr average miss: <b>%{y:.4f} bikes</b><extra></extra>"
         }], baseLayout(p, {
-          xaxis: { title: { text: `RidgeCV v${latest.version} standardized weight (bikes per +1 SD · n = ${latest.n_train.toLocaleString()})`, font: { size: 11.5, color: p.muted } }, gridcolor: p.grid, zerolinecolor: p.rule, tickfont: { color: p.muted, size: 11 } },
-          yaxis: { tickfont: { color: p.ink, size: 12 }, gridcolor: "transparent" },
-          margin: { l: 168, r: 20, t: 18, b: 40 }
+          xaxis: { tickfont: { color: p.ink, size: 11.5 }, gridcolor: "transparent" },
+          yaxis: { title: { text: "Average miss (bikes · lower = better)", font: { size: 11.5, color: p.muted } }, range: [yMin, yMax], gridcolor: p.grid, tickfont: { color: p.muted, size: 11 } },
+          margin: { l: 56, r: 16, t: 24, b: 36 }
         }), { responsive: true, displayModeBar: false });
+      }
 
+      if (!models.length) {
+        document.getElementById("models-tbody").innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:16px;">No pace checks logged yet.</td></tr>`;
+      } else {
         document.getElementById("models-tbody").innerHTML = models.map(m => {
-          const eng = m.served_engine || (m.active ? "ridge" : "prior");
-          const badgeCls = eng === "ridge" ? "tag-ok" : eng === "naive" ? "tag-full" : "tag-muted";
-          const badgeTxt = eng === "ridge" ? "RIDGE ACTIVE" : eng === "naive" ? "NAIVE GATE" : "PRIOR (SHADOW)";
+          const pct = m.pace != null ? Math.round(Number(m.pace) * 100) : null;
+          const badgeCls = pct === 0 ? "tag-muted" : "tag-ok";
+          const badgeTxt = pct != null ? (pct === 0 ? "0% (SAME-AS-NOW)" : `${pct}% PACE`) : "—";
           return `
           <tr>
-            <td class="mono" style="white-space:nowrap;"><b>v${m.version}</b></td>
+            <td class="mono" style="white-space:nowrap;"><b>#${m.version}</b></td>
             <td style="white-space:nowrap;">${esc(fmtLocal(m.trained_at, true))}</td>
             <td style="white-space:nowrap;">${m.n_train.toLocaleString()}</td>
-            <td class="mono" style="white-space:nowrap;">${fmtAlpha(m.alpha)}</td>
+            <td style="white-space:nowrap;"><span class="tag ${badgeCls}">${badgeTxt}</span></td>
             <td class="mono" style="white-space:nowrap;">${m.holdout_mae != null ? m.holdout_mae.toFixed(3) : "—"}</td>
             <td class="mono" style="white-space:nowrap;">${m.holdout_prior_mae != null ? m.holdout_prior_mae.toFixed(3) : "—"}</td>
             <td class="mono" style="white-space:nowrap;">${m.holdout_naive_mae != null ? m.holdout_naive_mae.toFixed(3) : "—"}</td>
-            <td style="white-space:nowrap;"><span class="tag ${badgeCls}">${badgeTxt}</span></td>
             <td style="color:var(--muted);">${esc(m.note || "—")}</td>
           </tr>`;
         }).join("");
@@ -1790,7 +1736,7 @@
     function renderRuns() {
       const runs = DATA?.runs || [];
       document.getElementById("runs-tbody").innerHTML = runs.map(r => {
-        const eng = engineLabel(r.served_engine || (r.version != null ? "ridge" : "prior"), r.version);
+        const eng = paceLabel(null, r.served_engine, r.note);
         return `
         <tr>
           <td>${esc(fmtLocal(r.ts, true))}</td>
@@ -1914,7 +1860,7 @@
       btn.classList.add("active");
       panel.classList.add("active");
       setTimeout(() => {
-        ["map-plot", "nb-plot", "pva-plot", "err-plot", "lc-plot", "sc-plot", "weights-plot"].forEach(id => {
+        ["map-plot", "nb-plot", "pva-plot", "err-plot", "sc-plot", "pace-bars-plot"].forEach(id => {
           const el = document.getElementById(id);
           if (el && el.data) Plotly.Plots.resize(el);
         });
@@ -1942,10 +1888,8 @@
     document.getElementById("tech-diag").addEventListener("toggle", e => {
       if (e.target.open) {
         setTimeout(() => {
-          ["lc-plot", "weights-plot"].forEach(id => {
-            const el = document.getElementById(id);
-            if (el && el.data) Plotly.Plots.resize(el);
-          });
+          const el = document.getElementById("pace-bars-plot");
+          if (el && el.data) Plotly.Plots.resize(el);
         }, 40);
       }
     });

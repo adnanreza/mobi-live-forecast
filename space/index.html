@@ -829,7 +829,7 @@
                     <option value="RMSE">Big Misses (RMSE)</option>
                   </select>
                 </div>
-                <h2>Hourly miss vs. baselines &amp; rain</h2>
+                <h2>Hourly miss vs. 'same as now' &amp; rain</h2>
                 <p class="section-note">Bars show observed Vancouver rain — error rises during busy commutes and drops overnight.</p>
               </div>
             </div>
@@ -1537,25 +1537,25 @@
         if (mode === "ABS_ERR") {
           if (scored.length) {
             traces.push({
-              type: "scatter", mode: "lines+markers", name: "Served |Pred − Actual|",
+              type: "scatter", mode: "lines+markers", name: "Our miss |Pred − Actual|",
               x: scored.map(r => toLocalIso(r[0])),
               y: scored.map(r => Math.abs((isHub ? r[5] : r[2]) - (isHub ? r[4] : r[1]))),
               line: { color: p.accent, width: 2.4 }, marker: { size: 5 }
             });
             traces.push({
-              type: "scatter", mode: "lines", name: "Naive |Pred − Actual|",
+              type: "scatter", mode: "lines", name: "Same-as-now miss",
               x: scored.map(r => toLocalIso(r[0])),
               y: scored.map(r => Math.abs((isHub ? r[6] : r[3]) - (isHub ? r[4] : r[1]))),
               line: { color: p.muted2, width: 1.6, dash: "dot" }
             });
           }
         } else {
-          if (snaps.length) traces.push({ type: "scatter", mode: "lines+markers", name: "Observed actual", x: snaps.map(r => toLocalIso(r[0])), y: snaps.map(r => isHub ? r[2] : r[1]), line: { color: p.ink, width: 2.2 }, marker: { size: 4 } });
+          if (snaps.length) traces.push({ type: "scatter", mode: "lines+markers", name: "Actual bikes", x: snaps.map(r => toLocalIso(r[0])), y: snaps.map(r => isHub ? r[2] : r[1]), line: { color: p.ink, width: 2.2 }, marker: { size: 4 } });
           if (scored.length) {
-            traces.push({ type: "scatter", mode: "lines+markers", name: "Served forecast (made 60m earlier)", x: scored.map(r => toLocalIso(r[0])), y: scored.map(r => isHub ? r[5] : r[2]), line: { color: p.accent, width: 2.4 }, marker: { size: 5 } });
-            traces.push({ type: "scatter", mode: "lines", name: "Naive baseline", x: scored.map(r => toLocalIso(r[0])), y: scored.map(r => isHub ? r[6] : r[3]), line: { color: p.muted2, width: 1.6, dash: "dot" } });
+            traces.push({ type: "scatter", mode: "lines+markers", name: "Our forecast (1 hr earlier)", x: scored.map(r => toLocalIso(r[0])), y: scored.map(r => isHub ? r[5] : r[2]), line: { color: p.accent, width: 2.4 }, marker: { size: 5 } });
+            traces.push({ type: "scatter", mode: "lines", name: "Same-as-now guess", x: scored.map(r => toLocalIso(r[0])), y: scored.map(r => isHub ? r[6] : r[3]), line: { color: p.muted2, width: 1.6, dash: "dot" } });
           }
-          if (upcoming.length) traces.push({ type: "scatter", mode: "lines+markers", name: "Upcoming +60m forecast", x: upcoming.map(r => toLocalIso(r[0])), y: upcoming.map(r => isHub ? r[5] : r[2]), line: { color: p.accent, width: 1.8, dash: "dash" }, marker: { size: 6, symbol: "diamond-open" } });
+          if (upcoming.length) traces.push({ type: "scatter", mode: "lines+markers", name: "Next hour forecast", x: upcoming.map(r => toLocalIso(r[0])), y: upcoming.map(r => isHub ? r[5] : r[2]), line: { color: p.accent, width: 1.8, dash: "dash" }, marker: { size: 6, symbol: "diamond-open" } });
         }
         const nSt = meta.n_stations ?? (DATA.stations || []).length;
         const nHub = meta.n_hubs ?? (DATA.stations || []).filter(s => s.hub).length;
@@ -1571,25 +1571,25 @@
         if (mode === "ABS_ERR") {
           if (scored.length) {
             traces.push({
-              type: "scatter", mode: "lines+markers", name: "Served |Pred − Actual|",
+              type: "scatter", mode: "lines+markers", name: "Our miss |Pred − Actual|",
               x: scored.map(r => toLocalIso(r[0])),
               y: scored.map(r => Math.abs(r[1] - r[3])),
               line: { color: p.accent, width: 2.4 }, marker: { size: 5 }
             });
             traces.push({
-              type: "scatter", mode: "lines", name: "Naive |Pred − Actual|",
+              type: "scatter", mode: "lines", name: "Same-as-now miss",
               x: scored.map(r => toLocalIso(r[0])),
               y: scored.map(r => Math.abs(r[2] - r[3])),
               line: { color: p.muted2, width: 1.6, dash: "dot" }
             });
           }
         } else {
-          if (snaps.length) traces.push({ type: "scatter", mode: "lines+markers", name: "Observed actual", x: snaps.map(r => toLocalIso(r[0])), y: snaps.map(r => r[1]), line: { color: p.ink, width: 2.2 }, marker: { size: 4 } });
+          if (snaps.length) traces.push({ type: "scatter", mode: "lines+markers", name: "Actual bikes", x: snaps.map(r => toLocalIso(r[0])), y: snaps.map(r => r[1]), line: { color: p.ink, width: 2.2 }, marker: { size: 4 } });
           if (scored.length) {
-            traces.push({ type: "scatter", mode: "lines+markers", name: "Served forecast (made 60m earlier)", x: scored.map(r => toLocalIso(r[0])), y: scored.map(r => r[1]), line: { color: p.accent, width: 2.4 }, marker: { size: 5 } });
-            traces.push({ type: "scatter", mode: "lines", name: "Naive baseline", x: scored.map(r => toLocalIso(r[0])), y: scored.map(r => r[2]), line: { color: p.muted2, width: 1.6, dash: "dot" } });
+            traces.push({ type: "scatter", mode: "lines+markers", name: "Our forecast (1 hr earlier)", x: scored.map(r => toLocalIso(r[0])), y: scored.map(r => r[1]), line: { color: p.accent, width: 2.4 }, marker: { size: 5 } });
+            traces.push({ type: "scatter", mode: "lines", name: "Same-as-now guess", x: scored.map(r => toLocalIso(r[0])), y: scored.map(r => r[2]), line: { color: p.muted2, width: 1.6, dash: "dot" } });
           }
-          if (upcoming.length) traces.push({ type: "scatter", mode: "lines+markers", name: "Upcoming +60m forecast", x: upcoming.map(r => toLocalIso(r[0])), y: upcoming.map(r => r[1]), line: { color: p.accent, width: 1.8, dash: "dash" }, marker: { size: 6, symbol: "diamond-open" } });
+          if (upcoming.length) traces.push({ type: "scatter", mode: "lines+markers", name: "Next hour forecast", x: upcoming.map(r => toLocalIso(r[0])), y: upcoming.map(r => r[1]), line: { color: p.accent, width: 1.8, dash: "dash" }, marker: { size: 6, symbol: "diamond-open" } });
         }
         label = stMeta ? `${stMeta.id} · ${stMeta.name}${stMeta.hub ? " (SkyTrain Hub)" : ""}` : scope;
       }
@@ -1617,19 +1617,11 @@
         const useRmse = metric === "RMSE";
         const errTraces = [
           { type: "bar", name: "Observed rain (mm/hr)", x: xs, y: he.map(r => r.precip || 0), yaxis: "y2", marker: { color: p.rain } },
-          { type: "scatter", mode: "lines+markers", name: "Naive baseline", x: xs, y: he.map(r => useRmse ? r.rmse_naive : r.naive), line: { color: p.muted2, width: 1.8, dash: "dot" } },
-          { type: "scatter", mode: "lines+markers", name: "Historical prior", x: xs, y: he.map(r => useRmse ? r.rmse_prior : r.prior), line: { color: p.muted, width: 1.8, dash: "dash" } },
-          { type: "scatter", mode: "lines+markers", name: "Served forecast", x: xs, y: he.map(r => useRmse ? r.rmse_served : r.served), line: { color: p.accent, width: 2.8 } }
+          { type: "scatter", mode: "lines+markers", name: "Same-as-now miss", x: xs, y: he.map(r => useRmse ? r.rmse_naive : r.naive), line: { color: p.muted2, width: 1.8, dash: "dot" } },
+          { type: "scatter", mode: "lines+markers", name: "Our forecast miss", x: xs, y: he.map(r => useRmse ? r.rmse_served : r.served), line: { color: p.accent, width: 2.8 } }
         ];
-        if (he.some(r => (r.precip_fcst || 0) > 0)) {
-          errTraces.splice(1, 0, {
-            type: "scatter", mode: "lines", name: "Forecast rain (60m prior)",
-            x: xs, y: he.map(r => r.precip_fcst || 0), yaxis: "y2",
-            line: { color: p.accent, width: 1.2, dash: "dot" }, opacity: 0.6
-          });
-        }
         Plotly.react("err-plot", errTraces, baseLayout(p, {
-          yaxis: { title: { text: `${metric} (bikes)`, font: { size: 11.5, color: p.muted } }, gridcolor: p.grid, rangemode: "tozero", tickfont: { color: p.muted, size: 11 } },
+          yaxis: { title: { text: useRmse ? "Big-miss RMSE (bikes)" : "Average miss (bikes)", font: { size: 11.5, color: p.muted } }, gridcolor: p.grid, rangemode: "tozero", tickfont: { color: p.muted, size: 11 } },
           yaxis2: { title: { text: "Observed rain (mm/hr)", font: { size: 11.5, color: p.muted } }, overlaying: "y", side: "right", showgrid: false, rangemode: "tozero", tickfont: { color: p.muted, size: 11 } },
           hovermode: "x unified",
           margin: { l: 48, r: 52, t: 36, b: 38 }

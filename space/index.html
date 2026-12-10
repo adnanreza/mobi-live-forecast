@@ -1252,17 +1252,26 @@
       const wxVal = wx ? `${wx.temp_c.toFixed(1)}°C · ${WMO[wx.code] || "Mixed"}` : "—";
       const wxSub = wx ? `Next hr ${(wx.precip_next_hr || 0).toFixed(1)} mm · wind ${Math.round(wx.wind_kmh || 0)} km/h` : "Waiting for weather";
 
+      const pacePct = servedPace != null ? Math.round(Number(servedPace) * 100) : null;
+      const paceValTip = pacePct === 0
+        ? "Currently 0% (Same-as-Now): over the last 4 hours, quiet or rainy conditions made guessing 'no change' beat historical flow. Scale: 100% busy commute · 50–75% softer · 25% trickle · 0% quiet/rain."
+        : pacePct === 100
+          ? "Currently 100%: over the last 4 hours, busy riding matched 100% of our 4-month historical flow across all 262 stations. Scale: 100% busy commute · 50–75% softer · 25% trickle · 0% quiet/rain."
+          : pacePct != null
+            ? `Currently ${pacePct}%: over the last 4 hours, ${pacePct}% of our 4-month typical flow came closest to real bike counts across all 262 stations. Scale: 100% busy commute · 50–75% softer · 25% trickle · 0% quiet/rain.`
+            : "Live confidence dial (0%–100%) tuned every 15 min on the last 4 hours: 100% busy commute · 50–75% softer · 25% trickle · 0% quiet/rain.";
+
       const cells = [
-        ["Last Refresh", ageMin !== null ? `${ageMin} min ago` : "—", fmtLocal(snapTs, true), "", "Time since GitHub Actions last pulled live Mobi & weather feeds into Neon PostgreSQL and refreshed this page."],
-        ["Vancouver Weather", wxVal, wxSub, "", "Current Vancouver conditions from Open-Meteo plus forecasted rainfall over the next 60 minutes (≥ 0.2 mm halves typical commuter flow)."],
-        ["Bikes Available", `${totalBikes.toLocaleString()}`, `${totalEbikes.toLocaleString()} e-bikes · ${all.length} stations`, "", "Total ready-to-ride classic bikes and e-bikes currently docked across all active Mobi stations."],
-        [`60-Min Risk (≤ ${thresh})`, `${emptyN} empty · ${fullN} full`, "Projected rebalancing alerts", (emptyN + fullN) > 0 ? "danger" : "", `Docking stations projected to drop to ≤ ${thresh} bikes (empty risk) or ≤ ${thresh} open docks (full risk) in 60 minutes.`],
-        ["Active Forecast", engVal, engSub, "accent", "Plain-arithmetic forecast: current bikes + Live Pace (0%–100%, tuned on the last 4 hours) × rain factor (0.5× when rain ≥ 0.2 mm) × 4-month typical hourly flow, rounded to whole bikes."]
+        ["Last Refresh", ageMin !== null ? `${ageMin} min ago` : "—", fmtLocal(snapTs, true), "", "Time since GitHub Actions last pulled live Mobi & weather feeds into Neon PostgreSQL and refreshed this page.", null],
+        ["Vancouver Weather", wxVal, wxSub, "", "Current Vancouver conditions from Open-Meteo plus forecasted rainfall over the next 60 minutes (≥ 0.2 mm halves typical commuter flow).", null],
+        ["Bikes Available", `${totalBikes.toLocaleString()}`, `${totalEbikes.toLocaleString()} e-bikes · ${all.length} stations`, "", "Total ready-to-ride classic bikes and e-bikes currently docked across all active Mobi stations.", null],
+        [`60-Min Risk (≤ ${thresh})`, `${emptyN} empty · ${fullN} full`, "Projected rebalancing alerts", (emptyN + fullN) > 0 ? "danger" : "", `Docking stations projected to drop to ≤ ${thresh} bikes (empty risk) or ≤ ${thresh} open docks (full risk) in 60 minutes.`, null],
+        ["Active Forecast", engVal, engSub, "accent", "Plain-arithmetic forecast: current bikes + Live Pace (0%–100%, tuned on the last 4 hours) × rain factor (0.5× when rain ≥ 0.2 mm) × 4-month typical hourly flow, rounded to whole bikes.", paceValTip]
       ];
-      document.getElementById("kpi-strip").innerHTML = cells.map(([l, v, s, cls, tip]) => `
+      document.getElementById("kpi-strip").innerHTML = cells.map(([l, v, s, cls, tip, valTip]) => `
         <div class="kpi-cell">
           <div class="eyebrow"><span class="tip" tabindex="0" data-tip="${esc(tip)}">${esc(l)}<span class="tip-icon" aria-hidden="true">?</span></span></div>
-          <div class="kpi-val ${cls}">${esc(v)}</div>
+          <div class="kpi-val ${cls}">${valTip ? `<span class="tip" tabindex="0" style="border-bottom:none;" data-tip="${esc(valTip)}">${esc(v)}<span class="tip-icon" aria-hidden="true">?</span></span>` : esc(v)}</div>
           <div class="kpi-sub">${esc(s)}</div>
         </div>`).join("");
     }

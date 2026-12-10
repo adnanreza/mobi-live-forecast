@@ -824,7 +824,7 @@
               <div style="flex: 1; min-width: 0;">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                   <div class="eyebrow">Hourly Error &amp; Weather</div>
-                  <select id="a-metric" aria-label="Hourly error metric" style="background:var(--paper);color:var(--ink);border:1px solid var(--rule);border-radius:4px;padding:2px 6px;font-family:'JetBrains Mono',monospace;font-size:11px;">
+                  <select id="a-metric" aria-label="Hourly error metric" data-tip="MAE (Mean Absolute Error) = average bikes off. RMSE (Root Mean Squared Error) = squares misses first so big 4–5 bike misses weigh much heavier." style="background:var(--paper);color:var(--ink);border:1px solid var(--rule);border-radius:4px;padding:2px 6px;font-family:'JetBrains Mono',monospace;font-size:11px;">
                     <option value="MAE" selected>Avg Miss (MAE)</option>
                     <option value="RMSE">Big Misses (RMSE)</option>
                   </select>
@@ -939,7 +939,7 @@
             <tbody>
               <tr>
                 <td class="mono">01</td>
-                <td><b>Mobi by Rogers Live Feed (GBFS)</b></td>
+                <td><b>Mobi by Rogers Live Feed (<span class="tip" tabindex="0" data-tip="General Bikeshare Feed Specification: the open-standard live JSON feed bike-share systems publish for real-time bike and dock counts.">GBFS<span class="tip-icon" aria-hidden="true">?</span></span>)</b></td>
                 <td class="mono">Live (15 min)</td>
                 <td>Real-time bikes, e-bikes, open docks, and online status across <span id="arch-station-count">262</span> stations.</td>
               </tr>
@@ -995,7 +995,7 @@
           </div>
         </div>
         <ul class="method-list">
-          <li><strong>Round to whole bikes</strong>Over half of hourly bike counts stay unchanged. Rounding forecasts to whole bikes aligns with discrete docks and improves average miss (MAE) without peeking at answers, while big-miss error (RMSE) tracks surprises that strand riders.</li>
+          <li><strong>Round to whole bikes</strong>Over half of hourly bike counts stay unchanged. Rounding forecasts to whole bikes aligns with discrete docks and improves average miss (<span class="tip" tabindex="0" data-tip="Mean Absolute Error: simple average of |predicted − actual| in bikes. Lower is better.">MAE<span class="tip-icon" aria-hidden="true">?</span></span>) without peeking at answers, while big-miss error (<span class="tip" tabindex="0" data-tip="Root Mean Squared Error: squares each miss before averaging, so big 4–5 bike misses that strand riders weigh far more than 1-bike misses.">RMSE<span class="tip-icon" aria-hidden="true">?</span></span>) tracks surprises that strand riders.</li>
           <li><strong>Past-only 4-hour pace check + rain rule</strong>Every 15 minutes we test five simple pace settings (<code>0%–100%</code>) strictly on already-observed outcomes from the last 4 hours (plus a <code>0.5×</code> rain factor when rain ≥ 0.2 mm is forecast) — pure arithmetic, zero peeking ahead.</li>
           <li><strong>Separating vans from riders</strong>Sudden 1-hour swings of <code>±8 bikes</code> usually come from Mobi vans moving stock, not riders. They are flagged as outliers — and Tab 2 reports accuracy both with and without them side by side.</li>
           <li><strong>Strict ±8-minute timestamp match</strong>Because runs fire reliably every 15 minutes, predictions only score against actual bike counts captured within ±8 minutes of the 60-minute target.</li>
@@ -1496,24 +1496,25 @@
         const rmseSkill = acc.rmse_naive > 0 ? (1 - acc.rmse_served / acc.rmse_naive) * 100 : 0;
         const servedEng = paceLabel(meta.served_pace ?? models[0]?.pace, meta.served_engine || "pace");
 
+        const rmseTip = `<span class="tip" tabindex="0" data-tip="Root Mean Squared Error: squares each miss before averaging, so big 4–5 bike misses that strand riders weigh far more than 1-bike misses.">RMSE<span class="tip-icon" aria-hidden="true">?</span></span>`;
         const cells = [
-          ["Average Miss", `${acc.mae_served.toFixed(3)} bikes`, `${servedEng} · ${acc.clean_scored.toLocaleString()} checked`, "accent", "Mean Absolute Error (MAE): average difference |predicted − actual| across all clean station-hours. Lower is better."],
+          ["Average Miss", `${acc.mae_served.toFixed(3)} bikes`, `${esc(servedEng)} · ${acc.clean_scored.toLocaleString()} checked`, "accent", "Mean Absolute Error (MAE): average difference |predicted − actual| across all clean station-hours. Lower is better."],
           ["Same-as-Now Miss", `${acc.mae_naive.toFixed(3)} bikes`, "Simple 'no change in 60m' guess", "", "Baseline error of simply guessing 'same number of bikes as an hour ago'. Over half of hourly counts don't change, making this a tough benchmark."],
-          ["Better Than Baseline", `${maeSkill >= 0 ? "+" : ""}${maeSkill.toFixed(1)}% avg`, `${rmseSkill >= 0 ? "+" : ""}${rmseSkill.toFixed(1)}% fewer big misses (RMSE)`, maeSkill >= 0 ? "accent" : "danger", "Skill Score vs. Same-as-Now: positive means our forecast beats the no-change guess on both average miss (MAE) and big misses that strand riders (RMSE)."],
-          ["Sudden Jumps (±8/hr)", `${acc.rebalance_events.toLocaleString()}`, `Likely vans · ${models.length} pace checks`, "", "Sudden 1-hour swings of 8+ bikes usually come from Mobi rebalancing vans loading or unloading stock rather than riders; excluded above and disclosed in full below."]
+          ["Better Than Baseline", `${maeSkill >= 0 ? "+" : ""}${maeSkill.toFixed(1)}% avg`, `${rmseSkill >= 0 ? "+" : ""}${rmseSkill.toFixed(1)}% fewer big misses (${rmseTip})`, maeSkill >= 0 ? "accent" : "danger", "Skill Score vs. Same-as-Now: positive means our forecast beats the no-change guess on both average miss (MAE) and big misses that strand riders (RMSE)."],
+          ["Sudden Jumps (±8/hr)", `${acc.rebalance_events.toLocaleString()}`, `Excluded above · ${models.length} pace checks`, "", "Sudden 1-hour swings of 8+ bikes usually come from Mobi rebalancing vans loading or unloading stock rather than riders; excluded from the numbers and pace dial above, and disclosed in full below."]
         ];
         const allLine = acc.all_mae_served != null
           ? `<div class="disclosure-line">
-              <strong>Ethical disclosure (all rows):</strong> ${acc.rebalance_events.toLocaleString()} sudden jumps (±8 bikes/hr, likely vans) are separated from rider-demand error above.
-              Including all <strong>${acc.total_scored.toLocaleString()}</strong> checked rows, average miss is <strong>${acc.all_mae_served.toFixed(3)}</strong> (Same-as-Now ${acc.all_mae_naive.toFixed(3)})
-              and big-miss RMSE is <strong>${acc.all_rmse_served.toFixed(3)}</strong> (Same-as-Now ${acc.all_rmse_naive.toFixed(3)}).
+              <strong>Transparency check (with vans included):</strong> The ${acc.rebalance_events.toLocaleString()} sudden jumps (±8 bikes/hr, likely vans) are excluded from the numbers and pace dial above.
+              Keeping all <strong>${acc.total_scored.toLocaleString()}</strong> rows in, our average miss is <strong>${acc.all_mae_served.toFixed(3)}</strong> vs. <strong>${acc.all_mae_naive.toFixed(3)}</strong> Same-as-Now
+              (big-miss ${rmseTip} <strong>${acc.all_rmse_served.toFixed(3)}</strong> vs. <strong>${acc.all_rmse_naive.toFixed(3)}</strong>).
             </div>`
           : "";
-        wrap.innerHTML = `<section class="kpi-band cols-4">${cells.map(([l, v, s, cls, tip]) => `
+        wrap.innerHTML = `<section class="kpi-band cols-4">${cells.map(([l, v, sHtml, cls, tip]) => `
           <div class="kpi-cell">
             <div class="eyebrow"><span class="tip" tabindex="0" data-tip="${esc(tip)}">${esc(l)}<span class="tip-icon" aria-hidden="true">?</span></span></div>
             <div class="kpi-val ${cls}">${esc(v)}</div>
-            <div class="kpi-sub">${esc(s)}</div>
+            <div class="kpi-sub">${sHtml}</div>
           </div>`).join("")}</section>${allLine}`;
       }
 

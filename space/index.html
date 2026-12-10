@@ -818,52 +818,50 @@
       </section>
 
       <section class="section">
-        <div class="split-eq">
+        <div class="section-head" style="margin-bottom: 8px;">
           <div>
-            <div class="section-head" style="margin-bottom: 8px; min-height: 70px; align-items: flex-start;">
-              <div style="flex: 1; min-width: 0;">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                  <div class="eyebrow">Hourly Error &amp; Weather</div>
-                  <select id="a-metric" aria-label="Hourly error metric" data-tip="MAE (Mean Absolute Error) = average bikes off. RMSE (Root Mean Squared Error) = squares misses first so big 4–5 bike misses weigh much heavier." style="background:var(--paper);color:var(--ink);border:1px solid var(--rule);border-radius:4px;padding:2px 6px;font-family:'JetBrains Mono',monospace;font-size:11px;">
-                    <option value="MAE" selected>Avg Miss (MAE)</option>
-                    <option value="RMSE">Big Misses (RMSE)</option>
-                  </select>
-                </div>
-                <h2>Hourly miss vs. 'same as now' &amp; rain</h2>
-                <p class="section-note">Bars show observed Vancouver rain — error rises during busy commutes and drops overnight.</p>
-              </div>
-            </div>
-            <div class="plot-frame"><div id="err-plot" style="height: 300px;"></div></div>
-          </div>
-          <div>
-            <div class="section-head" style="margin-bottom: 8px; min-height: 70px; align-items: flex-start;">
-              <div>
-                <div class="eyebrow">Live Prediction Correction</div>
-                <h2>Ridership pace dial (0%–100%) over time</h2>
-                <p class="section-note">Every 15 minutes we check the last 4 hours and adjust the dial — high during commutes, low during rain or quiet nights.</p>
-              </div>
-            </div>
-            <div class="plot-frame"><div id="sc-plot" style="height: 300px;"></div></div>
+            <div class="eyebrow">Live Prediction Correction</div>
+            <h2>Ridership pace dial (0%–100%) over time</h2>
+            <p class="section-note">Every 15 minutes we check the last 4 hours and adjust the dial — high during commutes, low during rain or quiet nights.</p>
           </div>
         </div>
+        <div class="plot-frame"><div id="sc-plot" style="height: 290px;"></div></div>
       </section>
 
-      <!-- Collapsible Calibration Details (collapsed by default so Tab 2 stays light & plain-English) -->
+      <!-- Collapsible Calibration & Hourly Details (collapsed by default so Tab 2 stays ultra-clean) -->
       <details class="diag-drawer" id="tech-diag">
         <summary>
-          <span>Calibration Details — Latest 5-Pace Check &amp; 15-Min Update Log</span>
+          <span>More Details — Hourly Error &amp; Rain, Latest 5-Pace Check &amp; 15-Min Update Log</span>
           <span class="chev">▸</span>
         </summary>
         <div class="diag-body">
-          <div style="margin-bottom: 18px;">
-            <div class="section-head" style="margin-bottom: 8px;">
-              <div>
-                <div class="eyebrow">Latest 4-Hour Dimmer Check</div>
-                <h2 id="pace-bars-heading">Average miss across the 5 pace settings (0%–100%)</h2>
-                <p class="section-note">Every 15 minutes we score all 5 settings on the last 4 hours of real bike counts (plus 0.5× rain damping when rain ≥ 0.2 mm) and lock in the lowest miss.</p>
+          <div class="split-eq" style="margin-bottom: 18px;">
+            <div>
+              <div class="section-head" style="margin-bottom: 8px;">
+                <div style="flex: 1; min-width: 0;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                    <div class="eyebrow">Hourly Error &amp; Weather</div>
+                    <select id="a-metric" aria-label="Hourly error metric" data-tip="MAE (Mean Absolute Error) = average bikes off. RMSE (Root Mean Squared Error) = squares misses first so big 4–5 bike misses weigh much heavier." style="background:var(--paper);color:var(--ink);border:1px solid var(--rule);border-radius:4px;padding:2px 6px;font-family:'JetBrains Mono',monospace;font-size:11px;">
+                      <option value="MAE" selected>Avg Miss (MAE)</option>
+                      <option value="RMSE">Big Misses (RMSE)</option>
+                    </select>
+                  </div>
+                  <h2>Hourly miss vs. 'same as now' &amp; rain</h2>
+                  <p class="section-note">Bars show observed Vancouver rain — error rises during busy commutes and drops overnight.</p>
+                </div>
               </div>
+              <div class="plot-frame"><div id="err-plot" style="height: 270px;"></div></div>
             </div>
-            <div class="plot-frame"><div id="pace-bars-plot" style="height: 250px;"></div></div>
+            <div>
+              <div class="section-head" style="margin-bottom: 8px;">
+                <div>
+                  <div class="eyebrow">Latest 4-Hour Dimmer Check</div>
+                  <h2 id="pace-bars-heading">Average miss across the 5 pace settings (0%–100%)</h2>
+                  <p class="section-note">Scores all 5 settings on the last 4 hours of real bike counts (plus 0.5× rain damping when rain ≥ 0.2 mm).</p>
+                </div>
+              </div>
+              <div class="plot-frame"><div id="pace-bars-plot" style="height: 270px;"></div></div>
+            </div>
           </div>
 
           <div class="section-head" style="margin-bottom: 8px;">
@@ -1890,8 +1888,10 @@
     document.getElementById("tech-diag").addEventListener("toggle", e => {
       if (e.target.open) {
         setTimeout(() => {
-          const el = document.getElementById("pace-bars-plot");
-          if (el && el.data) Plotly.Plots.resize(el);
+          ["err-plot", "pace-bars-plot"].forEach(id => {
+            const el = document.getElementById(id);
+            if (el && el.data) Plotly.Plots.resize(el);
+          });
         }, 40);
       }
     });
